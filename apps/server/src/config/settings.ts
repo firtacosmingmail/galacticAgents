@@ -75,7 +75,7 @@ import { ConfigFile, expandHome, type ServerConfig } from './config.js';
  *
  * Remote clients (decision 51, until Phase 7 decides otherwise): settings are written from local
  * requests only. Unless `autoApproveRemote`, a remote request — or one of unknown origin — may
- * change only the quality tier and the default policy, and its default policy is floored at the
+ * change only the quality tier, the app's name (decision 167) and the default policy, and its default policy is floored at the
  * current default (decision 37, refined by 50): it can tighten the default, never loosen it — the
  * default is the floor of every other remote write. Any other field is refused (403
  * `remote_settings`) before anything is written.
@@ -124,8 +124,15 @@ export interface SettingsServiceOptions {
   ides?: { readonly supported: boolean; installedBundleIds(): readonly string[] | undefined };
 }
 
-/** What a remote client may patch (decision 51): the policy only floored (decision 37). */
-const REMOTE_WRITABLE: readonly SettingName[] = ['defaultPermissionPolicy', 'qualityTier'];
+/**
+ * What a remote client may patch (decision 51): the policy only floored (decision 37), and the
+ * app's name (decision 167, P8-30: a label grants nothing).
+ */
+const REMOTE_WRITABLE: readonly SettingName[] = [
+  'defaultPermissionPolicy',
+  'qualityTier',
+  'appName',
+];
 
 /**
  * What a client may change, as `update` decides it (decision 51): `limited` for a remote or
@@ -206,7 +213,7 @@ export class SettingsService {
       throw new SettingsError(
         'remote_settings',
         `settings can be changed only on this machine (a remote client may change the quality ` +
-          `tier and tighten the default permission table): ${refused.join(', ')}`,
+          `tier and the app name, and tighten the default permission table): ${refused.join(', ')}`,
       );
     }
     const locked = (Object.keys(patch) as SettingName[]).filter(

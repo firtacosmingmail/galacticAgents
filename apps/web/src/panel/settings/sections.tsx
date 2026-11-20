@@ -670,7 +670,7 @@ export const BUDGETS: SectionSpec<string> = {
 export const APP_NAME: SectionSpec<string> = {
   field: 'appName',
   title: 'App name',
-  intro: `The name under the app’s icon when you add Mission Control to a phone’s home screen, and the browser tab’s title. Leave it empty for “${DEFAULT_APP_NAME}”. A phone keeps the name it was installed with: on an iPhone, remove the app from the home screen and add it again; Android picks the new name up on its own after a while. Changed only on this Mac.`,
+  intro: `The name under the app’s icon when you add Mission Control to a phone’s home screen, and the browser tab’s title. Leave it empty for “${DEFAULT_APP_NAME}”. A phone keeps the name it was installed with: on an iPhone, remove the app from the home screen and add it again; Android picks the new name up on its own after a while. It can be changed from the phone too.`,
   fromSettings: (s) => s.appName ?? '',
   validate: validateAppName,
   toPatch: (d) => ({ appName: d.trim() === '' ? null : d.trim() }),
