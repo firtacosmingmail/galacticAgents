@@ -18,15 +18,27 @@ export const COLUMN_MIN = 220;
 /** One arrow-key press on a handle; Page Up / Page Down move three times as far. */
 export const COLUMN_STEP = 16;
 
-/** The widest a side panel may be: half the window (never under the minimum). */
-export function columnMax(viewport: number): number {
-  return Math.max(COLUMN_MIN, Math.floor(viewport / 2));
+/** What the centre (the chat and the scene) always keeps, however wide the side panels are. */
+export const CENTRE_MIN = 360;
+/** The widest each column's default range goes (`panel.css`), when it has no stored width. */
+export const COLUMN_DEFAULT_MAX: Record<Column, number> = { nav: 260, side: 420 };
+
+/**
+ * The widest a side panel may be: half the window, and never so wide that the centre would get
+ * less than `CENTRE_MIN` next to the other panel (`other`, its width now; 0 = none). Never under
+ * the minimum.
+ */
+export function columnMax(viewport: number, other = 0): number {
+  return Math.max(
+    COLUMN_MIN,
+    Math.min(Math.floor(viewport / 2), Math.floor(viewport - other - CENTRE_MIN)),
+  );
 }
 
-/** A width clamped to the minimum and to half of `viewport`; not a number = no width. */
-export function clampColumn(width: number, viewport: number): number | undefined {
+/** A width clamped to the minimum and to `columnMax`; not a number = no width. */
+export function clampColumn(width: number, viewport: number, other = 0): number | undefined {
   if (!Number.isFinite(width)) return undefined;
-  return Math.round(Math.min(columnMax(viewport), Math.max(COLUMN_MIN, width)));
+  return Math.round(Math.min(columnMax(viewport, other), Math.max(COLUMN_MIN, width)));
 }
 
 /** The stored width, or `undefined` (none, unreadable, or not a number above zero). */
@@ -51,11 +63,19 @@ export function writeColumnWidth(column: Column, width: number | undefined): voi
 }
 
 /**
- * The grid's track for a width: never wider than half the window, even when the window shrank
- * after the drag. `undefined` leaves the CSS default.
+ * The grid's track for a width: never wider than half the window, and leaving the centre
+ * `CENTRE_MIN` next to the other panel (its stored width, else its default range's widest), even
+ * when the window shrank after the drag. `undefined` leaves the CSS default.
  */
-export const columnTrack = (width: number | undefined): string | undefined =>
-  width === undefined ? undefined : `min(${width}px, 50vw)`;
+export function columnTrack(
+  column: Column,
+  width: number | undefined,
+  other: number | undefined,
+): string | undefined {
+  if (width === undefined) return undefined;
+  const room = CENTRE_MIN + (other ?? COLUMN_DEFAULT_MAX[column === 'nav' ? 'side' : 'nav']);
+  return `max(${COLUMN_MIN}px, min(${width}px, 50vw, calc(100vw - ${room}px)))`;
+}
 
 export interface ColumnWidths {
   nav: number | undefined;

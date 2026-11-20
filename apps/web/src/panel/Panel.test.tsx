@@ -109,7 +109,9 @@ describe('resizable side panels (P8-29)', () => {
       screen.getByRole('separator', { name: 'Resize the agents and inbox column' }),
     ).toBeTruthy();
     const grid = document.querySelector<HTMLElement>('.pnl-grid');
-    expect(grid?.style.getPropertyValue('--pnl-nav-col')).toBe('min(330px, 50vw)');
+    expect(grid?.style.getPropertyValue('--pnl-nav-col')).toBe(
+      'max(220px, min(330px, 50vw, calc(100vw - 780px)))',
+    );
     expect(grid?.style.getPropertyValue('--pnl-side-col')).toBe('');
     localStorage.removeItem('galactic.panel.width.nav');
   });

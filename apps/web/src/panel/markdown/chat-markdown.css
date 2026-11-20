@@ -1,5 +1,7 @@
-/* An agent's line as Markdown (P8-28): compact, chat-sized type inside a bubble. */
-.chat-md {
+/* An agent's line as Markdown (P8-28): compact, chat-sized type inside a bubble. The doubled
+   class outranks `.pnl-bubble`'s `pre-wrap` whatever order the style sheets load in: between
+   blocks react-markdown leaves newlines that `pre-wrap` would show as blank lines. */
+.chat-md.chat-md {
   white-space: normal;
   overflow-wrap: anywhere;
   min-width: 0;
@@ -112,4 +114,10 @@ div.md-scroll {
 .chat-md .md-img,
 .chat-md .md-nolink {
   color: var(--pnl-muted);
+}
+
+/* Until the renderer is loaded: the plain text, as before. */
+.chat-md-plain.chat-md-plain {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

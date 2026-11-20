@@ -1424,7 +1424,8 @@ a.pnl-link:hover {
 .pnl-col-handle-nav {
   grid-area: nav;
   justify-self: end;
-  margin-right: -5px;
+  /* Mostly over the centre's edge, so a classic scrollbar of the list stays reachable. */
+  margin-right: -8px;
 }
 .pnl-col-handle-side {
   grid-area: side;
@@ -1441,12 +1442,19 @@ a.pnl-link:hover {
   background: transparent;
   transition: background 0.12s;
 }
+.pnl-col-handle-nav::before {
+  left: 0;
+}
 .pnl-col-handle:hover::before,
 .pnl-col-handle:focus-visible::before,
 .pnl-col-handle.is-dragging::before {
   width: 3px;
-  left: 3px;
   background: var(--pnl-here);
+}
+.pnl-col-handle-side:hover::before,
+.pnl-col-handle-side:focus-visible::before,
+.pnl-col-handle-side.is-dragging::before {
+  left: 3px;
 }
 .pnl-col-handle:focus-visible {
   outline: none;

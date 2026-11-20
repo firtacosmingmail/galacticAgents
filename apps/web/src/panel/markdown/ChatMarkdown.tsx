@@ -1,49 +1,18 @@
-import Markdown, { type Components } from 'react-markdown';
-import remarkGfm from 'remark-gfm';
-import { safeLink } from './safe-link.js';
+import { lazy, Suspense } from 'react';
+
+/** The Markdown renderer, loaded the first time a chat shows an agent's line (P8-28). */
+const ChatMarkdownView = lazy(() => import('./ChatMarkdownView.js'));
 
 /**
- * An agent's line rendered as GitHub Markdown (P8-28, Cosmin 2026-11-20: "a markdown interpreter
- * on the chat windows so the responses are displayed nicely"): headings, emphasis, lists, task
- * lists, code, tables, quotes and links, in the chat's own compact type. The same rules as the
- * deliverables reader (P8-25, decision 126): raw HTML is never rendered, links are kept only for
- * `http`, `https` and `mailto` and open in a new tab with `noopener`, images are never loaded.
- * No syntax highlighting here: it would put the highlighter in the main bundle.
+ * An agent's line as Markdown (P8-28). The parser (react-markdown, remark-gfm) is loaded on
+ * demand, like the deliverables reader (P8-25), so the panel's first load does not carry it; until
+ * it arrives the line shows as plain text, as before.
  */
-const components: Components = {
-  a: ({ href, children }) => {
-    const safe = safeLink(href);
-    return safe ? (
-      <a href={safe} target="_blank" rel="noopener noreferrer">
-        {children}
-      </a>
-    ) : (
-      <span className="md-nolink">{children}</span>
-    );
-  },
-  img: ({ alt }) => <span className="md-img">[image{alt ? `: ${alt}` : ''}]</span>,
-  // A table or a code block scrolls inside the bubble instead of widening the thread.
-  table: ({ children }) => (
-    <div className="md-scroll">
-      <table>{children}</table>
-    </div>
-  ),
-  pre: ({ children }) => <pre className="md-scroll">{children}</pre>,
-};
-
-const urlTransform = (url: string) => safeLink(url) ?? '';
-
 export function ChatMarkdown({ text, className }: { text: string; className?: string }) {
+  const cls = className ? `${className} chat-md-plain` : 'chat-md-plain';
   return (
-    <div className={className ? `chat-md ${className}` : 'chat-md'}>
-      <Markdown
-        skipHtml
-        remarkPlugins={[remarkGfm]}
-        urlTransform={urlTransform}
-        components={components}
-      >
-        {text}
-      </Markdown>
-    </div>
+    <Suspense fallback={<div className={cls}>{text}</div>}>
+      <ChatMarkdownView text={text} className={className} />
+    </Suspense>
   );
 }

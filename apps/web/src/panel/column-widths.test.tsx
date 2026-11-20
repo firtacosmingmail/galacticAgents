@@ -29,6 +29,9 @@ describe('the side panels widths (P8-29)', () => {
     expect(clampColumn(300.4, 1600)).toBe(300);
     expect(clampColumn(1200, 1600)).toBe(800);
     expect(columnMax(300)).toBe(COLUMN_MIN); // a tiny window never goes under the minimum
+    // Next to a 700 px side column the navigation leaves the centre its 360 px.
+    expect(columnMax(1600, 700)).toBe(540);
+    expect(clampColumn(800, 1600, 700)).toBe(540);
     expect(clampColumn(Number.NaN, 1600)).toBeUndefined();
   });
 
@@ -57,9 +60,17 @@ describe('the side panels widths (P8-29)', () => {
     vi.restoreAllMocks();
   });
 
-  it('never lets a stored width take more than half the window', () => {
-    expect(columnTrack(400)).toBe('min(400px, 50vw)');
-    expect(columnTrack(undefined)).toBeUndefined();
+  it('never lets a stored width take more than half the window or squeeze the centre', () => {
+    // Next to the other panel's stored width…
+    expect(columnTrack('nav', 400, 500)).toBe('max(220px, min(400px, 50vw, calc(100vw - 860px)))');
+    // …or, without one, its default range's widest (side 420 px, navigation 260 px).
+    expect(columnTrack('nav', 400, undefined)).toBe(
+      'max(220px, min(400px, 50vw, calc(100vw - 780px)))',
+    );
+    expect(columnTrack('side', 400, undefined)).toBe(
+      'max(220px, min(400px, 50vw, calc(100vw - 620px)))',
+    );
+    expect(columnTrack('nav', undefined, 300)).toBeUndefined();
   });
 });
 
@@ -68,7 +79,7 @@ function Harness({ column, initial }: { column: Column; initial?: number }) {
   return (
     <div className="pnl-grid" data-testid="grid">
       <span data-testid="width">{width ?? 'default'}</span>
-      <ColumnHandle column={column} width={width} onWidth={setWidth} />
+      <ColumnHandle column={column} width={width} other={undefined} onWidth={setWidth} />
     </div>
   );
 }
@@ -82,7 +93,7 @@ describe('a side panel handle (P8-29)', () => {
     fireEvent.pointerMove(handle(), { clientX: 360, pointerId: 1 });
     // While dragging the grid shows the width; nothing is saved yet.
     expect(screen.getByTestId('grid').style.getPropertyValue('--pnl-nav-col')).toBe(
-      'min(360px, 50vw)',
+      'max(220px, min(360px, 50vw, calc(100vw - 780px)))',
     );
     expect(shown()).toBe('300');
     fireEvent.pointerUp(handle(), { clientX: 360, pointerId: 1 });
@@ -119,6 +130,25 @@ describe('a side panel handle (P8-29)', () => {
     expect(shown()).toBe(String(COLUMN_MIN));
     fireEvent.keyDown(handle(), { key: 'End' });
     expect(shown()).toBe('800');
+  });
+
+  it('Escape cancels a drag: the width before it, nothing saved', () => {
+    render(<Harness column="nav" initial={300} />);
+    fireEvent.pointerDown(handle(), { button: 0, clientX: 300, pointerId: 1 });
+    fireEvent.pointerMove(handle(), { clientX: 400, pointerId: 1 });
+    fireEvent.keyDown(handle(), { key: 'Escape' });
+    expect(screen.getByTestId('grid').style.getPropertyValue('--pnl-nav-col')).toBe(
+      'max(220px, min(300px, 50vw, calc(100vw - 780px)))',
+    );
+    fireEvent.pointerUp(handle(), { clientX: 400, pointerId: 1 });
+    expect(shown()).toBe('300');
+  });
+
+  it('reports its width to assistive technology', () => {
+    render(<Harness column="side" initial={340} />);
+    expect(handle().getAttribute('aria-valuenow')).toBe('340');
+    expect(handle().getAttribute('aria-valuemin')).toBe(String(COLUMN_MIN));
+    expect(handle().getAttribute('aria-valuemax')).toBe('800');
   });
 
   it('a double click returns to the default width', () => {

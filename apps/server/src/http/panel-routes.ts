@@ -63,7 +63,8 @@ import { fileWriteRefusal, storageRefusal } from './storage-refusal.js';
  *
  * Errors: 400 `invalid_query` / `invalid_body` (zod issues) or `invalid` (a value the settings
  * refuse, with a message), 403 `remote_settings` (a remote client may change only the quality
- * tier and tighten the default policy, decision 51), 404 `not_found`, 409 `env_override`.
+ * tier and the app name, and tighten the default policy, decisions 51 and 167), 404 `not_found`,
+ * 409 `env_override`.
  */
 
 export interface PanelRoutesOptions {

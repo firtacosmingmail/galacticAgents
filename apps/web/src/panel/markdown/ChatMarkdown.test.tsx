@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import ChatMarkdownView from './ChatMarkdownView.js';
 import { ChatMarkdown } from './ChatMarkdown.js';
 import { safeLink } from './safe-link.js';
 
@@ -27,7 +28,7 @@ const MD = [
 
 describe('an agent line as Markdown (P8-28)', () => {
   it('renders headings, emphasis, lists, tables, code blocks and task lists', () => {
-    const { container } = render(<ChatMarkdown text={MD} />);
+    const { container } = render(<ChatMarkdownView text={MD} />);
     expect(container.querySelector('h2')?.textContent).toBe('Plan');
     expect(container.querySelector('strong')?.textContent).toBe('bold');
     expect(container.querySelectorAll('li').length).toBe(3);
@@ -37,7 +38,7 @@ describe('an agent line as Markdown (P8-28)', () => {
   });
 
   it('puts a table and a code block in a box that scrolls sideways', () => {
-    const { container } = render(<ChatMarkdown text={MD} />);
+    const { container } = render(<ChatMarkdownView text={MD} />);
     expect(container.querySelector('.md-scroll > table')).not.toBeNull();
     expect(container.querySelector('pre.md-scroll')).not.toBeNull();
   });
@@ -55,7 +56,7 @@ describe('an agent line as Markdown (P8-28)', () => {
 
   it('opens a safe link in a new tab and drops an unsafe one', () => {
     const { container } = render(
-      <ChatMarkdown text={'[site](https://example.com) and [bad](javascript:alert(1))'} />,
+      <ChatMarkdownView text={'[site](https://example.com) and [bad](javascript:alert(1))'} />,
     );
     const links = container.querySelectorAll('a');
     expect(links.length).toBe(1);
@@ -66,7 +67,7 @@ describe('an agent line as Markdown (P8-28)', () => {
   });
 
   it('never loads an image', () => {
-    const { container } = render(<ChatMarkdown text={'![chart](https://example.com/a.png)'} />);
+    const { container } = render(<ChatMarkdownView text={'![chart](https://example.com/a.png)'} />);
     expect(container.querySelector('img')).toBeNull();
     expect(container.textContent).toContain('[image: chart]');
   });
@@ -75,5 +76,13 @@ describe('an agent line as Markdown (P8-28)', () => {
     expect(safeLink('mailto:a@b.c')).toBe('mailto:a@b.c');
     expect(safeLink('data:text/html,x')).toBeUndefined();
     expect(safeLink('./other.md')).toBeUndefined();
+  });
+});
+
+describe('the chat line wrapper (P8-28)', () => {
+  it('shows the plain text until the renderer is loaded, then the Markdown', async () => {
+    const { container } = render(<ChatMarkdown className="pnl-bubble" text={'**hi**'} />);
+    expect(await screen.findByText('hi', { selector: 'strong' })).toBeTruthy();
+    expect(container.querySelector('.pnl-bubble.chat-md')).not.toBeNull();
   });
 });

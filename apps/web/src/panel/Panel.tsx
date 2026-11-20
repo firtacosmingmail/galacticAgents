@@ -166,8 +166,8 @@ export function Panel({
   const columns = useColumnWidths();
   const columnStyle = useMemo(() => {
     const style: Record<string, string> = {};
-    const nav = columnTrack(columns.nav);
-    const sideTrack = columnTrack(columns.side);
+    const nav = columnTrack('nav', columns.nav, columns.side);
+    const sideTrack = columnTrack('side', columns.side, columns.nav);
     if (nav) style['--pnl-nav-col'] = nav;
     if (sideTrack) style['--pnl-side-col'] = sideTrack;
     return style as CSSProperties;
@@ -237,6 +237,7 @@ export function Panel({
                       <ColumnHandle
                         column="nav"
                         width={columns.nav}
+                        other={columns.side}
                         onWidth={(w) => columns.set('nav', w)}
                       />
                       <div className="pnl-centre" ref={centre}>
@@ -249,6 +250,7 @@ export function Panel({
                         <ColumnHandle
                           column="side"
                           width={columns.side}
+                          other={columns.nav}
                           onWidth={(w) => columns.set('side', w)}
                         />
                       )}
