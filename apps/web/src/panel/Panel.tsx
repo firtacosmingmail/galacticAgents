@@ -38,6 +38,8 @@ import {
 import { useInboxVisibility, type InboxControl } from './inbox-visibility.js';
 import { DockHandle, DOCK_BODY_ID, UnreadReplies } from './Dock.js';
 import { useDockPrefs, type DockControl } from './dock-state.js';
+import { ColumnHandle } from './ColumnHandle.js';
+import { columnTrack, useColumnWidths } from './column-widths.js';
 import { COMPACT_TOP_BAR_QUERY, STACKED_LAYOUT_QUERY, useMediaQuery } from './use-media-query.js';
 import { SceneOffer } from './SceneOffer.js';
 import { NavSheet, useEdgeSwipe, useNavSheet } from './nav-sheet.js';
@@ -160,6 +162,16 @@ export function Panel({
   ]
     .filter(Boolean)
     .join(' ');
+  // P8-29: the widths the side panels were dragged to (none = the layout's own range).
+  const columns = useColumnWidths();
+  const columnStyle = useMemo(() => {
+    const style: Record<string, string> = {};
+    const nav = columnTrack(columns.nav);
+    const sideTrack = columnTrack(columns.side);
+    if (nav) style['--pnl-nav-col'] = nav;
+    if (sideTrack) style['--pnl-side-col'] = sideTrack;
+    return style as CSSProperties;
+  }, [columns.nav, columns.side]);
   useRouteFocus();
   const main = <MainArea dock={dock} collapsible={collapsible} container={centre} />;
   return (
@@ -220,14 +232,26 @@ export function Panel({
                       )}
                     </>
                   ) : (
-                    <div className={gridClass}>
+                    <div className={gridClass} style={columnStyle}>
                       <NavigationMemo />
+                      <ColumnHandle
+                        column="nav"
+                        width={columns.nav}
+                        onWidth={(w) => columns.set('nav', w)}
+                      />
                       <div className="pnl-centre" ref={centre}>
                         {showScene && <SceneAreaMemo onFailure={scene.fail} />}
                         <ReplayBar sceneShown={showScene} />
                         {main}
                       </div>
                       {side && <SideColumn agents={agents} inbox={inbox} />}
+                      {side && (
+                        <ColumnHandle
+                          column="side"
+                          width={columns.side}
+                          onWidth={(w) => columns.set('side', w)}
+                        />
+                      )}
                     </div>
                   )}
                 </FirstRunGate>

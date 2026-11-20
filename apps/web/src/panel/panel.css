@@ -462,7 +462,10 @@
   flex: 1 1 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) minmax(260px, 360px);
+  grid-template-columns: var(--pnl-nav-col, minmax(200px, 260px)) minmax(0, 1fr) var(
+      --pnl-side-col,
+      minmax(260px, 360px)
+    );
   grid-template-rows: minmax(0, 1fr);
   grid-template-areas: 'nav centre side';
 }
@@ -500,42 +503,63 @@
 }
 /* with the scene: a narrower navigation, the side column a little wider than in list mode */
 .pnl-grid.pnl-grid-scene {
-  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(300px, 360px);
+  grid-template-columns: var(--pnl-nav-col, minmax(180px, 220px)) minmax(0, 1fr) var(
+      --pnl-side-col,
+      minmax(300px, 360px)
+    );
 }
 /* managed agents hidden (P4-09): only the inbox is left in the side column, which narrows */
 .pnl-grid.pnl-grid-no-agents {
-  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) minmax(240px, 320px);
+  grid-template-columns: var(--pnl-nav-col, minmax(200px, 260px)) minmax(0, 1fr) var(
+      --pnl-side-col,
+      minmax(240px, 320px)
+    );
 }
 .pnl-grid.pnl-grid-scene.pnl-grid-no-agents {
-  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(280px, 340px);
+  grid-template-columns: var(--pnl-nav-col, minmax(180px, 220px)) minmax(0, 1fr) var(
+      --pnl-side-col,
+      minmax(280px, 340px)
+    );
 }
 /* inbox hidden (P4-12): only the managed agents are left, the column narrows the same way */
 .pnl-grid.pnl-grid-no-inbox {
-  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr) minmax(240px, 320px);
+  grid-template-columns: var(--pnl-nav-col, minmax(200px, 260px)) minmax(0, 1fr) var(
+      --pnl-side-col,
+      minmax(240px, 320px)
+    );
 }
 .pnl-grid.pnl-grid-scene.pnl-grid-no-inbox {
-  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr) minmax(280px, 340px);
+  grid-template-columns: var(--pnl-nav-col, minmax(180px, 220px)) minmax(0, 1fr) var(
+      --pnl-side-col,
+      minmax(280px, 340px)
+    );
 }
 @media (min-width: 1700px) {
   .pnl-grid.pnl-grid-scene {
-    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr) minmax(340px, 420px);
+    grid-template-columns: var(--pnl-nav-col, minmax(200px, 240px)) minmax(0, 1fr) var(
+        --pnl-side-col,
+        minmax(340px, 420px)
+      );
   }
   .pnl-grid.pnl-grid-scene.pnl-grid-no-agents,
   .pnl-grid.pnl-grid-scene.pnl-grid-no-inbox {
-    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr) minmax(300px, 380px);
+    grid-template-columns: var(--pnl-nav-col, minmax(200px, 240px)) minmax(0, 1fr) var(
+        --pnl-side-col,
+        minmax(300px, 380px)
+      );
   }
 }
 /* both hidden (P4-12): no side column; the centre (scene + dock) takes its width */
 .pnl-grid.pnl-grid-no-side {
-  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  grid-template-columns: var(--pnl-nav-col, minmax(200px, 260px)) minmax(0, 1fr);
   grid-template-areas: 'nav centre';
 }
 .pnl-grid.pnl-grid-scene.pnl-grid-no-side {
-  grid-template-columns: minmax(180px, 220px) minmax(0, 1fr);
+  grid-template-columns: var(--pnl-nav-col, minmax(180px, 220px)) minmax(0, 1fr);
 }
 @media (min-width: 1700px) {
   .pnl-grid.pnl-grid-scene.pnl-grid-no-side {
-    grid-template-columns: minmax(200px, 240px) minmax(0, 1fr);
+    grid-template-columns: var(--pnl-nav-col, minmax(200px, 240px)) minmax(0, 1fr);
   }
 }
 
@@ -1385,4 +1409,45 @@ a.pnl-link:hover {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px 12px max(12px, env(safe-area-inset-bottom));
+}
+
+/* The side columns' drag handles (P8-29): over the inner edge of the navigation and of the side
+   column, in the same grid area, so they never take a track of their own. Not in the stack. */
+.pnl-col-handle {
+  position: relative;
+  z-index: 3;
+  width: 9px;
+  align-self: stretch;
+  cursor: col-resize;
+  touch-action: none;
+}
+.pnl-col-handle-nav {
+  grid-area: nav;
+  justify-self: end;
+  margin-right: -5px;
+}
+.pnl-col-handle-side {
+  grid-area: side;
+  justify-self: start;
+  margin-left: -4px;
+}
+.pnl-col-handle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 4px;
+  width: 1px;
+  background: transparent;
+  transition: background 0.12s;
+}
+.pnl-col-handle:hover::before,
+.pnl-col-handle:focus-visible::before,
+.pnl-col-handle.is-dragging::before {
+  width: 3px;
+  left: 3px;
+  background: var(--pnl-here);
+}
+.pnl-col-handle:focus-visible {
+  outline: none;
 }

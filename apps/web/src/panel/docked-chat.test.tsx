@@ -150,11 +150,14 @@ describe('the docked conversation (P4-10)', () => {
     await open('/');
     const centre = document.querySelector('.pnl-centre')!;
     expect(centre.parentElement).toBe(grid());
-    // nav | centre | side, in that order; the scene above the dock inside the centre.
+    // nav | centre | side, in that order (each side panel's drag handle, P8-29, after it, in its
+    // grid area); the scene above the dock inside the centre.
     expect([...grid().children].map((c) => c.className.split(' ')[0])).toEqual([
       'pnl-nav',
+      'pnl-col-handle',
       'pnl-centre',
       'pnl-side',
+      'pnl-col-handle',
     ]);
     expect([...centre.children]).toEqual([sceneRegion(), main()]);
     expect(within(main()).getByRole('region', { name: 'chat with Harmonizer' })).toBeTruthy();
@@ -181,7 +184,7 @@ describe('the docked conversation (P4-10)', () => {
       within(dockBody()).getByRole('region', { name: 'chat with Harmonizer', hidden: true }),
     ).toBeTruthy();
     // No handle while minimised; the bar keeps the title.
-    expect(screen.queryByRole('separator')).toBeNull();
+    expect(screen.queryByRole('separator', { name: 'Resize the conversation' })).toBeNull();
     expect(within(main()).getByRole('heading', { name: 'Harmonizer' })).toBeTruthy();
     expect(stored()).toEqual({ open: false, size: DOCK_DEFAULT });
 
@@ -493,14 +496,16 @@ describe('layouts (P4-10)', () => {
     if (c.scene) {
       expect(cls.contains(c.open ? 'pnl-grid-dock-open' : 'pnl-grid-dock-min')).toBe(true);
       expect(main().classList.contains(c.open ? 'is-open' : 'is-minimised')).toBe(true);
-      expect(Boolean(screen.queryByRole('separator'))).toBe(c.open);
+      expect(Boolean(screen.queryByRole('separator', { name: 'Resize the conversation' }))).toBe(
+        c.open,
+      );
     } else {
       // List mode: the conversation is the centre; nothing to minimise it for.
       expect(cls.contains('pnl-grid-dock-open') || cls.contains('pnl-grid-dock-min')).toBe(false);
       expect(main().classList.contains('is-open')).toBe(true);
       expect(main().classList.contains('is-collapsible')).toBe(false);
       expect(screen.queryByRole('button', { name: /the conversation$/ })).toBeNull();
-      expect(screen.queryByRole('separator')).toBeNull();
+      expect(screen.queryByRole('separator', { name: 'Resize the conversation' })).toBeNull();
       expect(collapsed()).toBe(false);
     }
   });
