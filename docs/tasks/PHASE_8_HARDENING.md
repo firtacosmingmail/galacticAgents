@@ -1,7 +1,7 @@
 # Phase 8 — Hardening, cost and polish (ongoing)
 
-**Current task:** — (every task done; the phase stays open as the ongoing backlog) · **Task status:** P8-27 done
-**Phase status:** in progress (27/27 done) — on branch `phase-8`, cut from `phase-7`; merged into `main` on 2026-10-07; open as the ongoing backlog — P8-18 to P8-21 merged into `main` on 2026-10-18, P8-22 on branch `p8-22-count-sets-once`
+**Current task:** P8-28, P8-29, P8-30 · **Task status:** P8-28, P8-29, P8-30 in progress
+**Phase status:** in progress (27/30 done) — on branch `phase-8`, cut from `phase-7`; merged into `main` on 2026-10-07; open as the ongoing backlog — P8-18 to P8-21 merged into `main` on 2026-10-18, P8-22 on branch `p8-22-count-sets-once`
 
 > Keep the two lines above current. The ticket flow is described in `/CLAUDE.md` and `docs/tasks/README.md`.
 
@@ -183,6 +183,23 @@ All tasks are independent of each other; suggested priority order: P8-04 → P8-
 - Cosmin's request: "The options for the asteroids and projects in the left side I want them to be opened on top of the name, not below." His choice (2026-11-09): **float** — the "⋯" actions open as a panel over the row, covering its name, instead of pushing the rows below down. The "⋯" stays visible and closes it; so do Escape and a click outside.
 - **Acceptance:** the actions group is positioned over its row (CSS) and the rows below do not move; a click outside the row closes it, a click inside does not; tests for both.
 - **Done:** `panel.css` (`.pnl-row` positioned, `.pnl-row-actions` absolute over the row, leaving the "⋯" uncovered, with a shadow); `Navigation.tsx` `NavRow` closes the actions on a `pointerdown` outside the row's line and its actions. Test: `inbox-closed.test.tsx` (1). Gates: build, typecheck, lint, format, test all green (web 2053). Not checked by eye yet.
+
+### P8-28 — Markdown in the chat threads (added 2026-11-20)
+- **Status:** in progress · **Depends on:** P8-25 · **Parallel with:** all
+- Cosmin's request: "the agents, stewards, waykeepers and the harmoniser often respond in markdown text. When it is displayed it looks weird. I want you to build a markdown interpreter on the chat windows so the responses are displayed nicelly". Design: `docs/superpowers/specs/2026-11-20-ui-tweaks-design.md` §1.
+- An agent's line in any chat thread renders as GitHub markdown (react-markdown + remark-gfm, as the deliverables reader); the user's own lines stay plain text; raw HTML never renders; links open in a new tab; code blocks and tables scroll inside the bubble.
+- **Acceptance:** web tests: an agent line with `**bold**`, a list, a table and a code block renders `strong`, `li`, `table`, `pre`; a user line with the same text stays literal; `<script>`/HTML in a line is not rendered as an element; a link has `target="_blank"` and `rel="noopener noreferrer"`.
+
+### P8-29 — Resizable side panels (added 2026-11-20)
+- **Status:** in progress · **Depends on:** P8-15, P8-18 · **Parallel with:** all
+- Cosmin's request: "I want to be able to resize the side panels, inbox, agents and projects, when I drag them. keep a min width though". Design §2.
+- The Projects list and the side column (Inbox, managed agents) each get a drag handle on their inner edge: min 220 px, max half the window, arrow keys move it, double-click restores the default, the width is remembered per device. No handles on a phone.
+- **Acceptance:** model tests for the clamp (min, max, default) and the stored width (bad or missing storage → default); web tests: dragging and the arrow keys change the width, never below 220 px; double-click resets; no handle in the phone layout.
+
+### P8-30 — The app name from the phone (added 2026-11-20)
+- **Status:** in progress · **Depends on:** P8-26 · **Parallel with:** all
+- Cosmin's request: "I want to be able to change the name of the application from the phone". Design §3; SPEC decision 167 (amends 153).
+- **Acceptance:** server test: `PATCH /api/settings` with `appName` from a remote client is saved and applied; other settings keep their remote rules; the settings section's text no longer says "Changed only on this Mac".
 
 ## Exit criteria
 
