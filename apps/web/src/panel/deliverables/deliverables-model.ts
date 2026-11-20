@@ -510,21 +510,8 @@ const LANGUAGES: Record<string, string> = {
 /** Past this, text is shown plain (highlighting megabytes would freeze the page). */
 export const HIGHLIGHT_MAX_CHARS = 256 * 1024;
 
-/**
- * The links rendered Markdown keeps (decision 126): `http`, `https` and `mailto` only — a
- * `javascript:` or `data:` link, a relative one (another file) and an anchor become plain text.
- */
-export function safeLink(url: string | undefined | null): string | undefined {
-  if (!url) return undefined;
-  try {
-    const u = new URL(url);
-    return u.protocol === 'http:' || u.protocol === 'https:' || u.protocol === 'mailto:'
-      ? u.href
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
+/** The links rendered Markdown keeps (decision 126); shared with the chat threads (P8-28). */
+export { safeLink } from '../markdown/safe-link.js';
 
 /** A task's name (P8-24), or `undefined` when the task is not loaded. */
 const labelOf = (task: Parameters<typeof taskLabel>[0] | undefined) =>

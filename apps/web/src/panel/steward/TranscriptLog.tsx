@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef } from 'react';
 import type { TranscriptChunk } from '@galactic/protocol';
 import type { TranscriptView } from '../../state/transcript-view.js';
 import { compactionNote } from '../compaction.js';
+import '../markdown/chat-markdown.css';
+import { ChatMarkdown } from '../markdown/ChatMarkdown.js';
 
 /** Within this many pixels of an edge counts as "at" it. */
 const EDGE_PX = 48;
@@ -109,9 +111,9 @@ function Chunk({ chunk: c }: { chunk: TranscriptChunk }) {
       return null; // a terminal agent's raw screen: the terminal view's (P8-08)
     case 'text':
       return (
-        <p className="stw-chunk stw-text" data-seq={c.seq}>
-          {c.text}
-        </p>
+        <div className="stw-chunk stw-text" data-seq={c.seq}>
+          <ChatMarkdown text={c.text} />
+        </div>
       );
   }
 }
