@@ -131,6 +131,28 @@ function show(agentId: string, api: Api) {
 }
 const thread = () => screen.getByRole('log');
 
+describe('Markdown in the chat (P8-28)', () => {
+  it("renders an agent's reply as Markdown and keeps the user's own line literal", async () => {
+    const md = '**bold** and\n\n- item';
+    const f = fakeApi(() => ({
+      entries: [
+        { ...entry(1, 'message'), text: md },
+        { ...entry(2, 'reply'), text: md },
+      ],
+      hasMore: false,
+      lastSeq: 2,
+    }));
+    const { container } = show(H, f.api);
+    await waitFor(() => expect(container.querySelector('.pnl-line-brain strong')).not.toBeNull());
+    const brain = container.querySelector('.pnl-line-brain .pnl-bubble');
+    expect(brain?.querySelector('strong')?.textContent).toBe('bold');
+    expect(brain?.querySelector('li')?.textContent).toBe('item');
+    const user = container.querySelector('.pnl-line-user .pnl-bubble');
+    expect(user?.querySelector('strong')).toBeNull();
+    expect(user?.textContent).toBe(md);
+  });
+});
+
 describe('the panel chat (P25-03)', () => {
   it('merges the history with the live stream without duplicates or a gap at lastSeq', async () => {
     const f = fakeApi(() => ({

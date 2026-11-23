@@ -77,7 +77,7 @@ The classification is made per request: on every REST call and on the WebSocket 
 | Token from `/health` | only to a browser's own page (`Sec-Fetch-Site: same-origin` or `none`) | never |
 | Permission policy writes (project trust level, presets, card trust, default table) | as chosen | floored at the global default: no looser in any category, never `trusted` (decision 37) |
 | Agents a brain starts for remote work (a project the phone approved or edited, a message it sent) | as chosen | run under that floored policy: anything not auto-allowed by the default table is asked, never auto-approved |
-| Settings other than the quality tier and a tighter default table | yes | 403 `remote_settings` (decision 51) |
+| Settings other than the quality tier, the app name (decision 167) and a tighter default table | yes | 403 `remote_settings` (decision 51) |
 | Spawn a free-form agent (`POST /api/agents`, the ops console's development tool, decision 24); stop a Steward's leftover processes; restart the Harmonizer | yes | 403 `remote_control` (`SPEC.md` decision 90) |
 | Answer questions (permission and clarification), decide cards, chat, pause / resume / recover / stop / cancel work and agents | yes | yes: an explicit user decision, or work already started (decision 90) |
 | `/dev/*` | yes | 403 `remote_dev` |

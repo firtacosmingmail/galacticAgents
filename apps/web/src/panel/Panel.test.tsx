@@ -100,6 +100,23 @@ async function open(path: string, initial: ServerMessage = snapshot) {
 const main = () => screen.getByRole('main');
 const nav = () => screen.getByRole('navigation', { name: 'navigation' });
 
+describe('resizable side panels (P8-29)', () => {
+  it('a wide screen has a handle for the projects list and for the side column', async () => {
+    localStorage.setItem('galactic.panel.width.nav', '330');
+    await open('/');
+    expect(screen.getByRole('separator', { name: 'Resize the projects list' })).toBeTruthy();
+    expect(
+      screen.getByRole('separator', { name: 'Resize the agents and inbox column' }),
+    ).toBeTruthy();
+    const grid = document.querySelector<HTMLElement>('.pnl-grid');
+    expect(grid?.style.getPropertyValue('--pnl-nav-col')).toBe(
+      'max(220px, min(330px, 50vw, calc(100vw - 780px)))',
+    );
+    expect(grid?.style.getPropertyValue('--pnl-side-col')).toBe('');
+    localStorage.removeItem('galactic.panel.width.nav');
+  });
+});
+
 describe('panel shell and selection (P25-02)', () => {
   it('navigates between the Harmonizer, a Waykeeper and a Steward', async () => {
     await open('/');

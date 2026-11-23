@@ -107,6 +107,23 @@ describe('SettingsService (P25-01)', () => {
     );
   });
 
+  it('the app name can be changed from a remote client too (decision 167, P8-30)', () => {
+    const { config, settings, file } = setup();
+    for (const write of [{ origin: 'remote' as const }, {}]) {
+      const res = settings.update({ appName: 'Phone name' }, write);
+      expect(res.settings.appName).toBe('Phone name');
+      expect(config.appName).toBe('Phone name');
+      expect(file()['appName']).toBe('Phone name');
+      expect(settings.update({ appName: null }, write).settings.appName).toBeUndefined();
+    }
+    // Together with a field a remote client may not change, the whole patch is refused.
+    const r = refusal(() =>
+      settings.update({ appName: 'X', retentionDays: 3 }, { origin: 'remote' }),
+    );
+    expect(r?.code).toBe('remote_settings');
+    expect(config.appName).toBeUndefined();
+  });
+
   it('a remote or unknown-origin request may only change the tier and tighten the policy (decision 51)', () => {
     const { settings, file } = setup();
     const before = file();
@@ -187,10 +204,9 @@ describe('SettingsService (P25-01)', () => {
     expect(() => loadConfig(env)).toThrow();
   });
 
-  it('the app name: default absent, saved locally only, applied live, null clears (P8-26)', () => {
+  it('the app name: default absent, saved, applied live, null clears (P8-26)', () => {
     const { env, config, settings, file } = setup();
     expect(settings.current().appName).toBeUndefined();
-    expect(refusal(() => settings.update({ appName: 'Cosmin' }, {}))?.code).toBe('remote_settings');
     const res = settings.update(SettingsPatch.parse({ appName: '  Mission  ' }), local);
     expect(res.settings.appName).toBe('Mission'); // trimmed by the protocol
     expect(res.restartRequired).toEqual([]);

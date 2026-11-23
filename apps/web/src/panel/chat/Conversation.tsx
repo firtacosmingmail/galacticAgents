@@ -55,6 +55,8 @@ import {
   replyRef,
 } from './Reply.js';
 import './chat.css';
+import '../markdown/chat-markdown.css';
+import { ChatMarkdown } from '../markdown/ChatMarkdown.js';
 
 /**
  * The panel's chat with a brain (P25-03; SPEC §2.4, §4.2–4.3, decisions 13, 52): the Harmonizer
@@ -474,7 +476,7 @@ function Line({
           {name} · {time(e.at)}
         </span>
         <div className="pnl-line-body">
-          <p className="pnl-bubble">{e.text}</p>
+          <ChatMarkdown className="pnl-bubble" text={e.text} />
           <ReplyButton label={`${name}: ${excerptOf}`} onReply={onReply} />
         </div>
       </div>
@@ -529,7 +531,7 @@ function Line({
           · {time(e.at)}
         </span>
         <div className="pnl-line-body">
-          <p className="pnl-bubble">{e.text}</p>
+          <ChatMarkdown className="pnl-bubble" text={e.text} />
           <ReplyButton label={`the report: ${excerptOf}`} onReply={onReply} />
         </div>
       </div>
