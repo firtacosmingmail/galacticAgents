@@ -190,7 +190,7 @@ function TokenForm({ onSubmit }: { onSubmit: (token: string) => void }) {
 function StatusBar({ token, onForget }: { token: string; onForget: () => void }) {
   const status = useAppStore((s) => s.status);
   const detail = useAppStore((s) => s.statusDetail);
-  const seq = useAppStore((s) => s.world.seq);
+  const seq = useAppStore((s) => s.seq);
   const lastError = useAppStore((s) => s.lastError);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | undefined>();

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { ServerMessage, StatusRecord } from '@galactic/protocol';
-import { domain as fx } from '@galactic/protocol/fixtures';
+import { domain as fx, events as ev } from '@galactic/protocol/fixtures';
 import { useAppStore } from './store.js';
 
 const record = (agentId: string, state: StatusRecord['state'] = 'working'): StatusRecord => ({
@@ -29,6 +29,34 @@ const apply = (m: ServerMessage) => useAppStore.getState().apply(m);
 const statusIds = () => Object.keys(useAppStore.getState().world.statuses).sort();
 
 beforeEach(() => useAppStore.getState().reset());
+
+describe('events that change no row keep the world (P8-31)', () => {
+  it('keeps the world and its records while the seq advances; a real change makes a new world', () => {
+    apply({ ...snapshot('log-a'), agents: [fx.agent], tasks: [fx.task], questions: [fx.question] });
+    const before = useAppStore.getState().world;
+    const types = ['agent.tool_call', 'agent.idle', 'message.sent', 'message.delivered'] as const;
+    types.forEach((type, i) => apply({ type: 'event', seq: 2 + i, at: fx.NOW, event: ev[type] }));
+    const after = useAppStore.getState();
+    expect(after.world).toBe(before);
+    expect(after.world.agents).toBe(before.agents);
+    expect(after.world.tasks).toBe(before.tasks);
+    expect(after.world.questions).toBe(before.questions);
+    expect(after.seq).toBe(5);
+    expect(after.log).toHaveLength(4);
+    expect(after.messages[fx.agent.id]).toHaveLength(1); // the chat still gets its message
+
+    apply({ type: 'caught_up', seq: 6 });
+    expect(useAppStore.getState().seq).toBe(6);
+    expect(useAppStore.getState().world).toBe(before);
+
+    apply({ type: 'event', seq: 7, at: fx.NOW, event: ev['task.state_changed'] });
+    const changed = useAppStore.getState().world;
+    expect(changed).not.toBe(before);
+    expect(changed.seq).toBe(7);
+    expect(changed.agents).toBe(before.agents);
+    expect(useAppStore.getState().seq).toBe(7);
+  });
+});
 
 describe('app store (P1-38)', () => {
   it('merges status diffs and replaces the whole set on replace:true', () => {

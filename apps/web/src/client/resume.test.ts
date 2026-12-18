@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ServerMessage } from '@galactic/protocol';
 import { buildApp, EventLog, openDatabase, type App } from '@galactic/server';
+import { useAppStore } from '../state/store.js';
 import { GalacticClient, type ConnectionStatus } from './client.js';
 
 const TOKEN = 'resume-test-token-0123456789';
@@ -51,7 +52,7 @@ const dropAllConnections = () => {
   for (const c of app.gateway.wss.clients) c.terminate();
 };
 
-function makeClient(resume?: { lastEventId: number; logId: string }) {
+function makeClient(resume?: { lastEventId: number; logId: string }, toStore = false) {
   const seqs: number[] = [];
   const statuses: ConnectionStatus[] = [];
   const messages: ServerMessage[] = [];
@@ -68,6 +69,7 @@ function makeClient(resume?: { lastEventId: number; logId: string }) {
     ...(resume ?? {}),
     onMessage: (m) => {
       messages.push(m);
+      if (toStore) useAppStore.getState().apply(m);
       if (m.type === 'event') seqs.push(m.seq);
       check();
     },
@@ -172,6 +174,29 @@ describe('resume and gap', () => {
     await stale.waitFor(() => stale.seqs.length === 3);
     expect(stale.seqs).toEqual([1501, 1502, 1503]);
     stale.client.close();
+  });
+
+  it("resumes from the store's seq after events that kept its world (P8-31)", async () => {
+    useAppStore.getState().reset();
+    const c = makeClient(undefined, true);
+    c.client.connect();
+    await c.waitFor(() => c.client.status === 'live');
+    const world = useAppStore.getState().world;
+    emit(10); // `agent.idle` of an unknown agent: no row changes
+    await c.waitFor(() => c.seqs.length === 10);
+    expect(useAppStore.getState().world).toBe(world);
+    expect(useAppStore.getState().seq).toBe(10);
+    expect(c.client.lastEventId).toBe(10);
+
+    dropAllConnections();
+    emit(5);
+    await c.waitFor(() => c.client.status === 'live' && c.seqs.length >= 15);
+    // A replay from seq 10, not a second snapshot: the hello carried `lastEventId: 10`.
+    expect(c.messages.filter((m) => m.type === 'snapshot')).toHaveLength(1);
+    expect(c.seqs).toEqual(range(1, 15));
+    expect(useAppStore.getState().seq).toBe(15);
+    expect(useAppStore.getState().world).toBe(world);
+    c.client.close();
   });
 
   it('gets a snapshot instead of a replay when its state came from another log (P0-15)', async () => {

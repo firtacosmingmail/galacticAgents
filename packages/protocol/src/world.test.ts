@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Event, EventEnvelope } from './events.js';
-import { applyEvent, applySnapshot, emptyWorld, panelsOf } from './world.js';
+import { applyEvent, applySnapshot, emptyWorld, foldEvent, panelsOf } from './world.js';
 import { SnapshotMessage } from './ws.js';
 import * as d from './fixtures/domain.js';
 import { events } from './fixtures/events.js';
@@ -304,5 +304,53 @@ describe('the world fold of send grants and standalone marks (P13-23)', () => {
     };
     const w = applyEvent(emptyWorld(), env(1, { type: 'approval.recorded', approval }));
     expect(w.standalone.recordedApprovals).toEqual([approval]);
+  });
+});
+
+describe('foldEvent: events that change no row keep the world (P8-31)', () => {
+  const world = applySnapshot({
+    logId: 'log-a',
+    seq: 4,
+    agents: [d.agent],
+    bodies: [d.body],
+    projects: [d.project],
+    tasks: [d.task],
+    questions: [d.question],
+    proposals: [d.proposal],
+    statuses: [],
+  });
+
+  it.each(['agent.tool_call', 'agent.idle', 'message.sent', 'message.delivered'] as const)(
+    'keeps the world and its records for %s',
+    (type) => {
+      const after = foldEvent(world, env(5, events[type]));
+      expect(after).toBe(world);
+      expect(after.agents).toBe(world.agents);
+      expect(after.tasks).toBe(world.tasks);
+      expect(after.questions).toBe(world.questions);
+      // applyEvent's contract is unchanged: a new world at the event's seq, the same records.
+      const applied = applyEvent(world, env(5, events[type]));
+      expect(applied.seq).toBe(5);
+      expect(applied.agents).toBe(world.agents);
+    },
+  );
+
+  it('keeps the world for a change to an unknown row', () => {
+    const unknown: Event = {
+      type: 'task.state_changed',
+      taskId: 'nope',
+      from: 'approved',
+      to: 'in_progress',
+    };
+    expect(foldEvent(world, env(5, unknown))).toBe(world);
+  });
+
+  it('returns a new world at the seq for a real change, the untouched records kept', () => {
+    const after = foldEvent(world, env(5, events['agent.finished'])); // a cost report
+    expect(after).not.toBe(world);
+    expect(after.seq).toBe(5);
+    expect(after.spend[d.agent.id]).toBeDefined();
+    expect(after.agents).toBe(world.agents);
+    expect(after.tasks).toBe(world.tasks);
   });
 });
