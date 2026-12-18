@@ -32,7 +32,12 @@ beforeEach(() => useAppStore.getState().reset());
 
 describe('events that change no row keep the world (P8-31)', () => {
   it('keeps the world and its records while the seq advances; a real change makes a new world', () => {
-    apply({ ...snapshot('log-a'), agents: [fx.agent], tasks: [fx.task], questions: [fx.question] });
+    apply({
+      ...(snapshot('log-a') as ServerMessage & { type: 'snapshot' }),
+      agents: [fx.agent],
+      tasks: [fx.task],
+      questions: [fx.question],
+    });
     const before = useAppStore.getState().world;
     const types = ['agent.tool_call', 'agent.idle', 'message.sent', 'message.delivered'] as const;
     types.forEach((type, i) => apply({ type: 'event', seq: 2 + i, at: fx.NOW, event: ev[type] }));

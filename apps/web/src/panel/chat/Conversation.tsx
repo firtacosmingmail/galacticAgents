@@ -1,4 +1,5 @@
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -15,7 +16,9 @@ import {
   type Id,
   type ReplyQuote,
   type TranscriptChunk,
+  type WorldState,
 } from '@galactic/protocol';
+import { useShallow } from 'zustand/react/shallow';
 import { useAppStore } from '../../state/store.js';
 import {
   liveEntries,
@@ -163,13 +166,35 @@ function useThread(agentId: Id): {
   return { thread, entries, loadOlder };
 }
 
+/**
+ * What the chat reads of the world (P8-31): the records its cards come from, never the world
+ * itself, so a status change or an event that touches none of them does not render it again.
+ */
+const cardRows = (s: { world: WorldState }) => ({
+  agents: s.world.agents,
+  tasks: s.world.tasks,
+  proposals: s.world.proposals,
+  questions: s.world.questions,
+});
+
+/** `fn`, as a callback that never changes (its lines stay memoised, P8-32) yet calls the latest. */
+function useStableCallback<A extends unknown[]>(fn: (...args: A) => void): (...args: A) => void {
+  const latest = useRef(fn);
+  useLayoutEffect(() => {
+    latest.current = fn;
+  });
+  return useCallback((...args: A) => latest.current(...args), []);
+}
+
 export function Conversation({ agentId }: { agentId: Id }) {
-  const world = useAppStore((s) => s.world);
-  const agent = world.agents[agentId];
-  const status = world.statuses[agentId];
-  const name = agent?.role === 'harmonizer' ? 'Harmonizer' : agentLabel(agent, world);
+  const agent = useAppStore((s) => s.world.agents[agentId]);
+  const status = useAppStore((s) => s.world.statuses[agentId]);
+  const name = useAppStore((s) =>
+    agent?.role === 'harmonizer' ? 'Harmonizer' : agentLabel(agent, s.world),
+  );
+  const rows = useAppStore(useShallow(cardRows));
   const { thread, entries, loadOlder } = useThread(agentId);
-  const cards = useMemo(() => threadCards(world, agent), [world, agent]);
+  const cards = useMemo(() => threadCards(rows, agent), [rows, agent]);
   const items = useMemo(
     () => threadItems(entries, cards, thread.hasOlder),
     [entries, cards, thread.hasOlder],
@@ -228,6 +253,7 @@ export function Conversation({ agentId }: { agentId: Id }) {
     setReply(agentId, draft);
     field.current?.focus();
   };
+  const replyToEntry = useStableCallback((entry: ChatEntry) => replyWith(draftOfEntry(entry)));
   /** A card's Reply action (P8-17); a question set has none: its card answers it (P8-21). */
   const replyProps = (card: ThreadCardItem) => {
     if (card.kind === 'questionSet') return {};
@@ -296,6 +322,9 @@ export function Conversation({ agentId }: { agentId: Id }) {
       }, HIGHLIGHT_MS),
     };
   };
+  const jumpFrom = useStableCallback(
+    (from: string, target: Pick<ReplyQuote, 'kind' | 'id'>) => void jump(from, target),
+  );
   const onScroll = () => {
     const el = scroller.current;
     // Collapsed (the dock minimised): a scroll event then says nothing about where the user is.
@@ -369,9 +398,9 @@ export function Conversation({ agentId }: { agentId: Id }) {
               entry={item.entry}
               agentId={agentId}
               name={name}
-              onReply={() => replyWith(draftOfEntry(item.entry))}
+              onReply={replyToEntry}
               missing={missing[item.entry.id] === true}
-              onJump={(target) => void jump(item.entry.id, target)}
+              onJump={jumpFrom}
             />
           ),
         )}
@@ -408,11 +437,11 @@ export function Conversation({ agentId }: { agentId: Id }) {
   );
 }
 
+/** One formatter for every line's time (P8-32): `toLocaleTimeString` builds one per call. */
+const TIME = new Intl.DateTimeFormat([], { hour: '2-digit', minute: '2-digit' });
 const time = (at: string) => {
   const d = new Date(at);
-  return Number.isNaN(d.getTime())
-    ? ''
-    : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(d.getTime()) ? '' : TIME.format(d);
 };
 
 /** The label a card's Reply action names. */
@@ -422,7 +451,7 @@ const cardLabel = (card: Exclude<ThreadCardItem, { kind: 'questionSet' }>) =>
     : `the proposal: ${card.proposal.requestText}`;
 
 /** A line's bubble; with a quote (P8-17) the quote sits above the text, inside it. */
-function Bubble({
+const Bubble = memo(function Bubble({
   text,
   quote,
   agentId,
@@ -437,22 +466,27 @@ function Bubble({
   missing?: boolean;
   onJump?: () => void;
 }) {
-  const world = useAppStore((s) => s.world);
+  const title = useAppStore((s) => (quote ? quoteTitle(quote, agentId, name, s.world) : ''));
   if (!quote) return <p className="pnl-bubble">{text}</p>;
   return (
     <div className="pnl-bubble pnl-bubble-quoted">
       <QuoteBlock
         quote={quote}
-        title={quoteTitle(quote, agentId, name, world)}
+        title={title}
         missing={missing ?? false}
         {...(onJump ? { onJump } : {})}
       />
       <p className="pnl-bubble-text">{text}</p>
     </div>
   );
-}
+});
 
-function Line({
+/**
+ * One line of the thread, memoised (P8-32): it renders again only when its own entry or props
+ * change (never for another line, a status change or an event) and reads from the store only the
+ * labels it shows.
+ */
+const Line = memo(function Line({
   entry: e,
   agentId,
   name,
@@ -463,11 +497,18 @@ function Line({
   entry: ChatEntry;
   agentId: Id;
   name: string;
-  onReply: () => void;
+  onReply: (entry: ChatEntry) => void;
   missing: boolean;
-  onJump: (target: Pick<ReplyQuote, 'kind' | 'id'>) => void;
+  /** Jumps from a line (its entry id) to the line it quotes. */
+  onJump: (from: string, target: Pick<ReplyQuote, 'kind' | 'id'>) => void;
 }) {
-  const world = useAppStore((s) => s.world);
+  const s = e.kind === 'reply' ? undefined : e.sender;
+  const report = s?.type === 'agent' && s.id && s.id !== agentId ? s.id : undefined;
+  const from = useAppStore((st) => (report ? st.world.agents[report] : undefined));
+  const sender = useAppStore((st) =>
+    from ? agentLabel(from, st.world) : s && s.type !== 'user' ? actorLabel(s, st.world) : '',
+  );
+  const reply = () => onReply(e);
   const excerptOf = e.text.length > 60 ? `${e.text.slice(0, 59)}…` : e.text;
   if (e.kind === 'reply') {
     return (
@@ -477,13 +518,12 @@ function Line({
         </span>
         <div className="pnl-line-body">
           <ChatMarkdown className="pnl-bubble" text={e.text} />
-          <ReplyButton label={`${name}: ${excerptOf}`} onReply={onReply} />
+          <ReplyButton label={`${name}: ${excerptOf}`} onReply={reply} />
         </div>
       </div>
     );
   }
-  const s = e.sender;
-  if (s.type === 'user') {
+  if (s?.type === 'user') {
     const quote = e.replyTo;
     return (
       <div className="pnl-line pnl-line-user" data-entry={e.id} tabIndex={-1}>
@@ -495,16 +535,15 @@ function Line({
             agentId={agentId}
             name={name}
             missing={missing}
-            {...(quote ? { onJump: () => onJump(quote) } : {})}
+            {...(quote ? { onJump: () => onJump(e.id, quote) } : {})}
           />
-          <ReplyButton label={`your message: ${excerptOf}`} onReply={onReply} />
+          <ReplyButton label={`your message: ${excerptOf}`} onReply={reply} />
         </div>
       </div>
     );
   }
-  if (s.type === 'agent' && s.id && s.id !== agentId) {
+  if (report) {
     // A subordinate's status report (or a superior's instruction), with a link to its sender.
-    const from = world.agents[s.id];
     return (
       <div
         className="pnl-line pnl-line-report"
@@ -523,16 +562,16 @@ function Line({
                   from.role === 'harmonizer' ? HARMONIZER : { kind: from.role, id: from.id },
               }}
             >
-              {agentLabel(from, world)}
+              {sender}
             </NavLink>
           ) : (
-            actorLabel(s, world)
+            sender
           )}{' '}
           · {time(e.at)}
         </span>
         <div className="pnl-line-body">
           <ChatMarkdown className="pnl-bubble" text={e.text} />
-          <ReplyButton label={`the report: ${excerptOf}`} onReply={onReply} />
+          <ReplyButton label={`the report: ${excerptOf}`} onReply={reply} />
         </div>
       </div>
     );
@@ -541,13 +580,13 @@ function Line({
     <div className="pnl-line pnl-line-notice" data-entry={e.id} tabIndex={-1}>
       <div className="pnl-line-body">
         <p className="pnl-bubble">
-          <span className="muted">{actorLabel(s, world)}:</span> {e.text}
+          <span className="muted">{sender}:</span> {e.text}
         </p>
-        <ReplyButton label={`the notice: ${excerptOf}`} onReply={onReply} />
+        <ReplyButton label={`the notice: ${excerptOf}`} onReply={reply} />
       </div>
     </div>
   );
-}
+});
 
 function Composer({
   agentId,
@@ -567,9 +606,13 @@ function Composer({
   onSent: (messageId: Id, text: string, replyTo?: ReplyQuote) => void;
 }) {
   const api = useApi();
-  const world = useAppStore((s) => s.world);
   // What this message replies to (P8-17), kept with the draft in the conversation store.
   const reply = useConversationStore((s) => s.replies[agentId]);
+  // The quote bar's labels, not the world: the composer does not render again per event (P8-31).
+  const replyTitle = useAppStore((s) =>
+    reply ? quoteTitle(reply, agentId, name, s.world) : undefined,
+  );
+  const replyHint = useAppStore((s) => (reply ? replyNote(reply, s.world) : undefined));
   const setReply = useConversationStore((s) => s.setReply);
   const cancelReply = () => setReply(agentId, undefined);
   const { run, error, busy } = useAction();
@@ -596,7 +639,7 @@ function Composer({
     if (!t || busy || ended) return;
     let messageId: Id | undefined;
     const draft = reply;
-    const ref = draft ? replyRef(draft, world) : undefined;
+    const ref = draft ? replyRef(draft, useAppStore.getState().world) : undefined;
     const ok = await run(async () => {
       messageId = (await api.send(agentId, t, interrupt, ref)).messageId;
     });
@@ -639,8 +682,8 @@ function Composer({
       {reply && (
         <ReplyBar
           draft={reply}
-          title={quoteTitle(reply, agentId, name, world)}
-          note={replyNote(reply, world)}
+          title={replyTitle ?? ''}
+          note={replyHint}
           onCancel={() => {
             cancelReply();
             field.current?.focus();
