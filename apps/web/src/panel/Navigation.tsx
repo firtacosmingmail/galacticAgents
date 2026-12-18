@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import type { Id } from '@galactic/protocol';
-import { useAppStore } from '../state/store.js';
+import { useAppStore, useWorld } from '../state/store.js';
 import { summaryOf } from '../state/reduce.js';
 import {
   HARMONIZER,
@@ -62,7 +62,7 @@ function useShowClosed(): [boolean, (show: boolean) => void] {
  * opens its work actions (close, cancel, archive…), so leftover work can be cleared from here.
  */
 export function Navigation() {
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('agents', 'projects', 'questions', 'statuses', 'tasks');
   const selection = useAppStore((s) => s.selection);
   const [showClosed, setShowClosed] = useShowClosed();
   const selectedAgent = selection.kind === 'harmonizer' ? undefined : selection.id;

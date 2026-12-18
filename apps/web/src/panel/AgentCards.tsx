@@ -71,12 +71,13 @@ export function useNow(ticking: boolean): number {
 }
 
 function AgentCard({ card, now }: { card: AgentCardModel; now: number }) {
-  const world = useAppStore((s) => s.world);
   const { agent, status, work, blocked, openQuestions } = card;
   const controls = useControls(agent?.id, work);
   const { busy } = controls;
   // A work-only card (no agent runs the work yet) is named after its work.
-  const name = agent ? agentLabel(agent, world) : work ? workTitle(work) : '—';
+  const name = useAppStore((s) =>
+    agent ? agentLabel(agent, s.world) : work ? workTitle(work) : '—',
+  );
   const workName = work
     ? work.kind === 'task'
       ? taskShortName(work.item)

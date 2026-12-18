@@ -6,7 +6,7 @@ import {
   type FocusEvent as ReactFocusEvent,
   type MouseEvent as ReactMouseEvent,
 } from 'react';
-import { useAppStore } from '../state/store.js';
+import { useAppStore, useWorld } from '../state/store.js';
 import { summaryOf } from '../state/reduce.js';
 import { HARMONIZER } from '../state/selection.js';
 import type { SceneControl } from '../scene/visibility.js';
@@ -88,7 +88,7 @@ function WideTopBar({ scene, agents, inbox, onForget }: TopBarProps) {
   const status = useAppStore((s) => s.status);
   const route = useAppStore((s) => s.route);
   const selection = useAppStore((s) => s.selection);
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('projects', 'proposals', 'questions', 'tasks');
   const summary = summaryOf(world);
   const waiting = waitingForUserCount(world);
   const openInbox = useOpenInbox();
@@ -158,7 +158,7 @@ function CompactTopBar({ scene, navSheet, onForget }: TopBarProps) {
   const status = useAppStore((s) => s.status);
   const route = useAppStore((s) => s.route);
   const selection = useAppStore((s) => s.selection);
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('projects', 'proposals', 'questions', 'tasks');
   const summary = summaryOf(world);
   const waiting = waitingForUserCount(world);
   const phoneView = useCurrentPhoneView();

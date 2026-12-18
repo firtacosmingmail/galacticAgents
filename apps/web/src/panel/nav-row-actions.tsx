@@ -8,7 +8,7 @@ import {
   type Task,
   type WorkState,
 } from '@galactic/protocol';
-import { useAppStore } from '../state/store.js';
+import { useAppStore, useWorld } from '../state/store.js';
 import type { WorldState } from '../state/reduce.js';
 import { workActions, type CardWork } from './agent-cards-model.js';
 import { ActionRow, ControlFeedback, useControls } from './controls.js';
@@ -45,7 +45,7 @@ export function NavRowActions({
   /** Closes the actions (Escape); focus goes back to the row's "⋯". */
   onDone: () => void;
 }) {
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('projects', 'tasks');
   const item = kind === 'project' ? world.projects[id] : world.tasks[id];
   const work = item ? ({ kind, item } as CardWork) : undefined;
   const c = useControls(undefined, work);

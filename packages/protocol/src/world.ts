@@ -27,6 +27,11 @@ import type { Snapshot } from './ws.js';
 
 /** Everything the page knows, derived from the stream only (TECHNOLOGY §6.3). */
 export interface WorldState {
+  /**
+   * The last event folded in. A store that keeps its world for an event changing no row
+   * (`foldEvent`, P8-31) keeps this one too: there it is the last event that changed a record,
+   * and the store holds the last applied seq beside the world (the web store's `seq`).
+   */
   seq: number;
   bodies: Record<Id, Body>;
   projects: Record<Id, Project>;
@@ -146,8 +151,37 @@ function patch<T extends object>(
  * replays a recorded log and checks it against the server's snapshot at every commit.
  */
 export function applyEvent(state: WorldState, envelope: EventEnvelope): WorldState {
-  const { seq, at, event } = envelope;
-  const next = { ...state, seq };
+  const folded = foldEvent(state, envelope);
+  return folded === state ? { ...state, seq: envelope.seq } : folded;
+}
+
+/**
+ * `applyEvent` for a store that keeps its world while nothing changes (P8-31): an event that
+ * changes no row (`agent.tool_call`, `message.sent`, … — most of the stream) returns `state`
+ * itself, `seq` left behind, so whatever subscribed to the world or one of its records does not
+ * render again; any other event returns a new world with `seq` advanced, like `applyEvent`, and
+ * every record it did not touch kept. The web store tracks the last applied seq beside it.
+ */
+export function foldEvent(state: WorldState, envelope: EventEnvelope): WorldState {
+  // An event type this build does not know (an imported log from a newer one) falls out of the
+  // switch: it changes nothing.
+  const folded = foldRows(state, envelope) as WorldState | undefined;
+  if (!folded || folded === state || sameRecords(folded, state)) return state;
+  return { ...folded, seq: envelope.seq };
+}
+
+/** Whether two worlds hold the very same records (`seq` aside). */
+function sameRecords(a: WorldState, b: WorldState): boolean {
+  for (const key of Object.keys(a) as (keyof WorldState)[]) {
+    if (key !== 'seq' && a[key] !== b[key]) return false;
+  }
+  return Object.keys(a).length === Object.keys(b).length;
+}
+
+/** The records after `envelope`: `state` itself when the event changes none (`seq` untouched). */
+function foldRows(state: WorldState, envelope: EventEnvelope): WorldState {
+  const { at, event } = envelope;
+  const next = state;
   switch (event.type) {
     case 'project.created':
       return { ...next, projects: { ...next.projects, [event.project.id]: event.project } };
@@ -755,7 +789,9 @@ function withLastRun(
  * The system summary counts (P2-15) of a folded world: the same pure function the server uses,
  * over the same rows, so the badge never disagrees with the server's view.
  */
-export function summaryOf(world: WorldState): SystemSummary {
+export function summaryOf(
+  world: Pick<WorldState, 'questions' | 'tasks' | 'projects'>,
+): SystemSummary {
   return summarize({
     questions: Object.values(world.questions),
     tasks: Object.values(world.tasks),

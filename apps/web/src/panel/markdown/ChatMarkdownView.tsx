@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { safeLink } from './safe-link.js';
@@ -33,8 +34,13 @@ const components: Components = {
 };
 
 const urlTransform = (url: string) => safeLink(url) ?? '';
+const remarkPlugins = [remarkGfm];
 
-export default function ChatMarkdownView({
+/**
+ * Memoised on its text and class (P8-32): parsing is the costliest part of a chat line, and a
+ * line that did not change is never parsed again.
+ */
+const ChatMarkdownView = memo(function ChatMarkdownView({
   text,
   className,
 }: {
@@ -45,7 +51,7 @@ export default function ChatMarkdownView({
     <div className={className ? `chat-md ${className}` : 'chat-md'}>
       <Markdown
         skipHtml
-        remarkPlugins={[remarkGfm]}
+        remarkPlugins={remarkPlugins}
         urlTransform={urlTransform}
         components={components}
       >
@@ -53,4 +59,6 @@ export default function ChatMarkdownView({
       </Markdown>
     </div>
   );
-}
+});
+
+export default ChatMarkdownView;

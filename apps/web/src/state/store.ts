@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import {
   STORAGE_OK,
   type ChatMessage,
@@ -9,7 +10,7 @@ import {
   type StorageHealth,
   type TranscriptChunk,
 } from '@galactic/protocol';
-import { applyEvent, applySnapshot, emptyWorld, type WorldState } from './reduce.js';
+import { applySnapshot, emptyWorld, foldEvent, type WorldState } from './reduce.js';
 import type { ConnectionStatus } from '../client/client.js';
 import {
   currentLocation,
@@ -92,7 +93,14 @@ export function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): 
 }
 
 export interface AppState extends TranscriptViewSlice {
+  /**
+   * The folded world. An event that changes no row (`agent.tool_call`, `message.sent`, … — most
+   * of the stream) leaves it, and every record in it, the very same object (`foldEvent`, P8-31),
+   * so a component subscribed to it does not render again; its `seq` is then behind — read `seq`.
+   */
   world: WorldState;
+  /** The last event seq applied (the snapshot's, each event's, `caught_up`'s): `world.seq` or more. */
+  seq: number;
   /**
    * The timeline scrubber's world (P4-07), set while a replay is open: the scene draws it instead
    * of `world` (`sceneWorld`), the panel keeps the live `world`, and live events keep folding into
@@ -208,6 +216,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     get().navigate(location, { replace: true }); // canonicalises an unrecognised path
   },
   world: emptyWorld(),
+  seq: 0,
   log: [],
   transcripts: {},
   runOutputs: {},
@@ -223,6 +232,7 @@ export const useAppStore = create<AppState>((set, get) => ({
           // keep them only when the log is the same (P1-38). A replay of the old log ends.
           return {
             world: applySnapshot(message),
+            seq: message.seq,
             log: [],
             logId: message.logId,
             snapshots: s.snapshots + 1,
@@ -242,7 +252,8 @@ export const useAppStore = create<AppState>((set, get) => ({
           const { type: _type, ...envelope } = message;
           const { event } = envelope;
           return {
-            world: applyEvent(s.world, envelope),
+            world: foldEvent(s.world, envelope),
+            seq: envelope.seq,
             log: [envelope, ...s.log].slice(0, MAX_LOG),
             ...(event.type === 'message.sent'
               ? {
@@ -267,7 +278,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         }
         case 'caught_up':
           return {
-            world: { ...s.world, seq: Math.max(s.world.seq, message.seq) },
+            seq: Math.max(s.seq, message.seq),
             ...serverOffset(message.serverTime),
           };
         case 'error':
@@ -334,6 +345,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   reset: () =>
     set({
       world: emptyWorld(),
+      seq: 0,
       replayWorld: undefined,
       serverOffsetMs: undefined,
       log: [],
@@ -357,3 +369,20 @@ export const useAppStore = create<AppState>((set, get) => ({
  */
 export const sceneWorld = (s: Pick<AppState, 'world' | 'replayWorld'>): WorldState =>
   s.replayWorld ?? s.world;
+
+/**
+ * Some of the live world's records (P8-31), for a component that reads only those: it renders
+ * again when one of them changes, not for a status, a cost report or any other record's change
+ * (`useAppStore((s) => s.world)` renders for all of them).
+ */
+export function useWorld<K extends Exclude<keyof WorldState, 'seq'>>(
+  ...keys: K[]
+): Pick<WorldState, K> {
+  return useAppStore(
+    useShallow((s) => {
+      const rows = {} as Pick<WorldState, K>;
+      for (const key of keys) rows[key] = s.world[key];
+      return rows;
+    }),
+  );
+}
