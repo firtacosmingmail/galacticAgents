@@ -14,8 +14,9 @@ import { bearerGuard, originOf } from './security.js';
  *
  * - `GET /api/history/clear` — the dry run: what would be removed (counts) and what of it still
  *   runs; nothing changes;
- * - `POST /api/history/clear` with `{confirm: true}` — the clear (`HistoryClearService`): the
- *   `pre-clear` backup, then the deletes. Refused with 409 `busy` while work it would remove still
+ * - `POST /api/history/clear` with `{confirm: true, selection}` — the clear
+ *   (`HistoryClearService`) of what the dry run listed and the user confirmed (`selection`), and
+ *   of nothing that finished since: the `pre-clear` backup, then the deletes. Refused with 409 `busy` while work it would remove still
  *   runs (the blockers listed), 409 `drift` when the replay check finds the remaining log would not
  *   rebuild the remaining rows (nothing is deleted; the differences listed), 503 `backup_failed`
  *   when the backup could not be taken (nothing is deleted).
@@ -58,7 +59,8 @@ export function registerHistoryClearRoutes(
       if (!body.success) {
         return reply.code(400).send({
           error: 'invalid_body',
-          message: 'Send {"confirm": true} to clear the history.',
+          message:
+            'Send {"confirm": true, "selection": …} with the selection of the dry run to clear the history.',
         });
       }
       if (opts.peer) {
@@ -75,7 +77,9 @@ export function registerHistoryClearRoutes(
         if (refused) return reply.code(403).send({ error: 'agent_peer', message: refused });
       }
       try {
-        return (await opts.service.clear({ type: 'user' })) satisfies HistoryClearResponse;
+        return (await opts.service.clear(body.data.selection, {
+          type: 'user',
+        })) satisfies HistoryClearResponse;
       } catch (error) {
         if (!(error instanceof HistoryClearError)) throw error;
         req.log.warn(`history clear refused (${error.code}): ${error.message}`);

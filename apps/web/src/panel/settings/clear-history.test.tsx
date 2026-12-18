@@ -38,8 +38,10 @@ const counts: HistoryClearCounts = {
   transcriptChunks: 22999,
   bodiesFreed: 16,
 };
+const selection = { projects: ['p-old'], tasks: ['t-old'], proposals: [] };
 const preview = (over: Partial<HistoryClearPreview> = {}): HistoryClearPreview => ({
   counts,
+  selection,
   running: [],
   bytes: 181 * 2 ** 20,
   ...over,
@@ -48,7 +50,13 @@ const preview = (over: Partial<HistoryClearPreview> = {}): HistoryClearPreview =
 function fakeApi(over: Partial<ClearHistoryApi> = {}): ClearHistoryApi {
   let cleared = false;
   return {
-    preview: vi.fn(() => Promise.resolve(cleared ? preview({ counts: zero }) : preview())),
+    preview: vi.fn(() =>
+      Promise.resolve(
+        cleared
+          ? preview({ counts: zero, selection: { projects: [], tasks: [], proposals: [] } })
+          : preview(),
+      ),
+    ),
     clear: vi.fn(() => {
       cleared = true;
       return Promise.resolve({
@@ -89,6 +97,7 @@ describe('Clear history (P8-34)', () => {
     expect(status.textContent).toMatch(/from 181\.0 MB to 85\.0 MB/);
     expect(status.textContent).toMatch(/backups\/galactic-20261218T101500000Z-pre-clear\.sqlite/);
     expect(api.clear).toHaveBeenCalledTimes(1);
+    expect(api.clear).toHaveBeenCalledWith(selection); // what the user was shown, nothing else
     expect(await screen.findByText(/Nothing to clear/)).toBeTruthy(); // counted again
   });
 
@@ -148,11 +157,11 @@ describe('Clear history (P8-34)', () => {
       ),
     );
     const api = createClearHistoryApi('tok', fetchImpl as unknown as typeof fetch);
-    await api.clear();
+    await api.clear(selection);
     const [url, init] = fetchImpl.mock.calls[0]!;
     expect(url).toBe('/api/history/clear');
     expect(init?.method).toBe('POST');
-    expect(init?.body).toBe(JSON.stringify({ confirm: true }));
+    expect(init?.body).toBe(JSON.stringify({ confirm: true, selection }));
     expect((init?.headers as Record<string, string>)['authorization']).toBe('Bearer tok');
 
     fetchImpl.mockImplementationOnce(() =>
@@ -167,7 +176,7 @@ describe('Clear history (P8-34)', () => {
         ),
       ),
     );
-    await expect(api.clear()).rejects.toMatchObject({
+    await expect(api.clear(selection)).rejects.toMatchObject({
       status: 409,
       code: 'busy',
       running: [{ id: 'a-1', label: 'x' }],

@@ -312,17 +312,40 @@ describe('clear history (P8-34)', () => {
     expect(preview.counts.events).toBeGreaterThan(10);
     expect(preview.running).toEqual([]);
 
-    const result = await service(map).clear();
+    // Work that finishes after the dry run (while the dialog is open) is not in what the user
+    // confirmed: it is kept for the next clear.
+    const late = (
+      await composed.commands.createProject({
+        name: 'Late',
+        workspace: '/w/late',
+        bodyId: 'b-mercury',
+      })
+    ).value;
+    await composed.commands.closeProject(late.id, USER);
+    const lateTask = (await composed.commands.createTask({ description: 'A late chore' })).value;
+    await composed.commands.setTaskState(lateTask.id, 'approved');
+    await composed.commands.setTaskState(lateTask.id, 'completed');
+    expect(selectHistory(t).projects.has(late.id)).toBe(true);
+
+    const result = await service(map).clear(preview.selection);
     expect(result.counts).toEqual(preview.counts);
+    expect(t.projects.get(late.id)).toBeDefined();
+    expect(t.tasks.get(lateTask.id)).toBeDefined();
+    expect(t.bodies.get('b-mercury')?.host).toEqual({ kind: 'project', id: late.id });
 
     // What stays.
-    expect(t.projects.all().map((p) => p.id)).toEqual([ids.live]);
+    expect(
+      t.projects
+        .all()
+        .map((p) => p.id)
+        .sort(),
+    ).toEqual([ids.live, late.id].sort());
     expect(
       t.tasks
         .all()
         .map((x) => x.id)
         .sort(),
-    ).toEqual([ids.liveDone, ids.ongoing].sort());
+    ).toEqual([ids.liveDone, ids.ongoing, lateTask.id].sort());
     expect(
       t.agents
         .all()
@@ -374,7 +397,8 @@ describe('clear history (P8-34)', () => {
     expect(backups.map((b) => [b.name, b.kind])).toEqual([[result.backup, 'pre-clear']]);
     const copy = new BetterSqlite3(join(map.dir, 'backups', result.backup!), { readonly: true });
     try {
-      expect((copy.prepare('SELECT COUNT(*) AS n FROM projects').get() as { n: number }).n).toBe(4);
+      // Old, its part, Done, Live and Late (finished during the dialog, so in the copy too).
+      expect((copy.prepare('SELECT COUNT(*) AS n FROM projects').get() as { n: number }).n).toBe(5);
     } finally {
       copy.close();
     }
@@ -382,12 +406,20 @@ describe('clear history (P8-34)', () => {
     expect(composed.statuses.get(ids.oldSteward)).toBeUndefined();
     expect(composed.statuses.get(ids.liveSteward)).toBeDefined();
 
-    // A second clear finds nothing, takes no backup and keeps the identity.
-    const again = await service(map).clear();
+    // The next dry run shows the late work, and its clear takes it.
+    const next = await previewHistoryClear(log);
+    expect(next.selection).toEqual({ projects: [late.id], tasks: [lateTask.id], proposals: [] });
+    const second = await service(map).clear(next.selection);
+    expect(second.counts).toMatchObject({ projects: 1, tasks: 1 });
+    expect(t.projects.get(late.id)).toBeUndefined();
+    expect(logDrift(log)).toEqual([]);
+
+    // Then there is nothing left: no backup, the identity kept.
+    const again = await service(map).clear((await previewHistoryClear(log)).selection);
     expect(Object.values(again.counts).every((n) => n === 0)).toBe(true);
     expect(again.backup).toBeUndefined();
-    expect(again.logId).toBe(result.logId);
-    expect(listBackups(join(map.dir, 'backups'))).toHaveLength(1);
+    expect(again.logId).toBe(second.logId);
+    expect(listBackups(join(map.dir, 'backups'))).toHaveLength(2);
   }, 20_000);
 
   it('refuses while an agent it would remove still runs, and changes nothing', async () => {
@@ -407,7 +439,7 @@ describe('clear history (P8-34)', () => {
     const preview = await previewHistoryClear(log);
     expect(preview.running.map((b) => b.id)).toEqual([ids.oldSteward]);
     expect(preview.running[0]?.label).toBe('Steward of "Old work"');
-    await expect(service(map).clear()).rejects.toMatchObject({ code: 'busy' });
+    await expect(service(map).clear(preview.selection)).rejects.toMatchObject({ code: 'busy' });
     expect(log.currentSeq()).toBe(seq);
     expect(log.logId).toBe(logId);
     expect(log.tables.projects.get(ids.old)).toBeDefined();
@@ -443,6 +475,40 @@ describe('clear history (P8-34)', () => {
     expect(log.logId).toBe(before.logId);
     expect(log.tables.projects.get(ids.old)).toBeDefined();
     expect(log.tables.agents.get(ids.oldWaykeeper)).toBeDefined();
+  }, 20_000);
+
+  it('tolerates an orphan row that was there before, and reports it', async () => {
+    const map = await buildMap();
+    const { log, ids, db } = map;
+    // A kept agent's row names a supervisor that never existed (an older build's orphan).
+    db.pragma('foreign_keys = OFF');
+    db.prepare('UPDATE agents SET supervisor_id = ? WHERE id = ?').run('a-gone', ids.liveSteward);
+    db.pragma('foreign_keys = ON');
+    const preview = await previewHistoryClear(log);
+    const result = await service(map).clear(preview.selection);
+    expect(result.counts.projects).toBe(3);
+    expect(result.priorDifferences.join('\n')).toMatch(new RegExp(`agents ${ids.liveSteward}`));
+    expect(log.tables.projects.get(ids.old)).toBeUndefined();
+  }, 20_000);
+
+  it('refuses when the log cannot be replayed at all, even if it could not before either', async () => {
+    const map = await buildMap();
+    const { log, ids, db } = map;
+    // An event the fold cannot read (written outside the schema): the replay throws on it.
+    db.prepare('INSERT INTO events (at, type, payload) VALUES (?, ?, ?)').run(
+      '2026-12-01T10:00:00.000Z',
+      'permission.rule_added',
+      '{"type":"permission.rule_added"}',
+    );
+    const seq = log.currentSeq();
+    expect(() => clearHistory(log)).toThrow(
+      expect.objectContaining({
+        code: 'drift',
+        details: { differences: [expect.stringMatching(/^the rebuild failed/)] },
+      }),
+    );
+    expect(log.currentSeq()).toBe(seq);
+    expect(log.tables.projects.get(ids.old)).toBeDefined();
   }, 20_000);
 
   it('keeps a whole project tree while any project in it runs', async () => {

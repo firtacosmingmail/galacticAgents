@@ -54,6 +54,9 @@ async function start(
   return { t, log, old, running, config };
 }
 
+/** A confirmation of an empty selection (the refusal and remote tests never get as far). */
+const CONFIRM = { confirm: true, selection: { projects: [], tasks: [], proposals: [] } };
+
 const call = (
   base: string,
   method: 'GET' | 'POST',
@@ -80,8 +83,9 @@ describe('history clear routes (P8-34)', () => {
 
     expect((await call(t.baseUrl, 'POST')).status).toBe(400);
     expect((await call(t.baseUrl, 'POST', { confirm: 'yes' })).status).toBe(400);
+    expect((await call(t.baseUrl, 'POST', { confirm: true })).status).toBe(400); // no selection
 
-    const res = await call(t.baseUrl, 'POST', { confirm: true });
+    const res = await call(t.baseUrl, 'POST', { confirm: true, selection: preview.selection });
     expect(res.status).toBe(200);
     const result = HistoryClearResponse.parse(await res.json());
     expect(result.counts.projects).toBe(1);
@@ -97,12 +101,7 @@ describe('history clear routes (P8-34)', () => {
     const remote = { 'x-forwarded-for': '100.64.0.2', host: 'mymac.tail1234.ts.net' };
     const { t, log, old } = await start();
     for (const method of ['GET', 'POST'] as const) {
-      const res = await call(
-        t.baseUrl,
-        method,
-        method === 'POST' ? { confirm: true } : undefined,
-        remote,
-      );
+      const res = await call(t.baseUrl, method, method === 'POST' ? CONFIRM : undefined, remote);
       expect(res.status, method).toBe(403);
       expect(await res.json()).toMatchObject({ error: 'remote_control' });
     }
@@ -111,7 +110,7 @@ describe('history clear routes (P8-34)', () => {
     expect((await call(trusting.t.baseUrl, 'GET', undefined, remote)).status).toBe(200);
 
     const guarded = await start({ peer: true });
-    const refused = await call(guarded.t.baseUrl, 'POST', { confirm: true });
+    const refused = await call(guarded.t.baseUrl, 'POST', CONFIRM);
     expect(refused.status).toBe(403);
     expect(await refused.json()).toMatchObject({ error: 'agent_peer' });
     expect(guarded.log.tables.projects.get(guarded.old.id)).toBeDefined();
@@ -135,7 +134,7 @@ describe('history clear routes (P8-34)', () => {
         }),
       ),
     });
-    const b = await call(busy.t.baseUrl, 'POST', { confirm: true });
+    const b = await call(busy.t.baseUrl, 'POST', CONFIRM);
     expect(b.status).toBe(409);
     expect(await b.json()).toMatchObject({
       error: 'busy',
@@ -144,11 +143,11 @@ describe('history clear routes (P8-34)', () => {
     const drift = await start({
       service: refusing(new HistoryClearError('drift', 'no', { differences: ['tasks t: x'] })),
     });
-    const d = await call(drift.t.baseUrl, 'POST', { confirm: true });
+    const d = await call(drift.t.baseUrl, 'POST', CONFIRM);
     expect(d.status).toBe(409);
     expect(await d.json()).toMatchObject({ error: 'drift', differences: ['tasks t: x'] });
     const backup = await start({ service: refusing(new HistoryClearError('backup', 'disk full')) });
-    const k = await call(backup.t.baseUrl, 'POST', { confirm: true });
+    const k = await call(backup.t.baseUrl, 'POST', CONFIRM);
     expect(k.status).toBe(503);
     expect(await k.json()).toMatchObject({ error: 'backup_failed', message: 'disk full' });
   });
@@ -177,7 +176,9 @@ describe('history clear routes (P8-34)', () => {
       },
     });
     apps.push(t);
-    const res = await call(t.baseUrl, 'POST', { confirm: true });
+    const { selection } = HistoryClearPreview.parse(await (await call(t.baseUrl, 'GET')).json());
+    expect(selection.projects).toEqual([old.id]);
+    const res = await call(t.baseUrl, 'POST', { confirm: true, selection });
     expect(res.status).toBe(503);
     expect((await res.json()) as { message: string }).toMatchObject({
       message: expect.stringContaining('the disk has 1 MiB free'),
