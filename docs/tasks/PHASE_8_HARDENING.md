@@ -229,6 +229,16 @@ All tasks are independent of each other; suggested priority order: P8-04 → P8-
 - **How:** one server command (`POST /api/history/clear`, Mac only like the other destructive settings): refuses while any agent to be removed has a live process; takes a backup (`backups/…-pre-clear.sqlite`) first; deletes rows and events in one transaction; checks the remaining log rebuilds the remaining tables (the map import's replay check) before committing, and refuses (rolls back) otherwise; gives the log a new identity so every client takes a fresh snapshot; frees the pages (incremental vacuum, as P8-02). Settings gets a "Clear history" section: what will be removed (counts from a dry run, `GET /api/history/clear`), a confirmation, the result.
 - **Acceptance:** server tests: a database with a running project, an archived project, a completed and an in-progress standalone task — after the clear only the running work, the in-progress task and the Harmonizer remain, with their events; the replay check passes; a backup exists; the log id changed; a live process blocks the clear; a remote client is refused. Web test: the section shows the counts, asks for confirmation, calls the endpoint. Docs: SPEC decision 168, TECHNOLOGY §6 note, `docs/BACKUP_RESTORE.md`.
 
+### P8-35 — The leftover dev server test finds no port (added 2026-12-18)
+- **Status:** todo · **Depends on:** — · **Parallel with:** all
+- `apps/server/src/brains/waykeeper/processes.test.ts` › "lists the leftover dev server, stops it, merges and closes" fails on `main` as of 2026-12-18 (`ports: []` where the dev server's listening port is expected). Found during the P8-31 batch gates; see `notes/P8-31-batch-review.md`.
+- **Acceptance:** the test passes reliably (10 runs in a row) on a quiet machine and under `pnpm -r test`, with the cause stated in the commit.
+
+### P8-36 — A grant conflict's resolution is written without an event (added 2026-12-18)
+- **Status:** todo · **Depends on:** — · **Parallel with:** all
+- The clear-history replay check found two questions whose `meta.grantConflictResolved` exists in the table but in no event, so a rebuild from the log differs (P8-34, run on a copy of the real database). Some path (decision 166, `resolve_grant_conflict`) writes the row without its event.
+- **Acceptance:** that write goes through an event the fold applies; a test rebuilds the table from the log after a resolved conflict and finds no difference.
+
 ## Exit criteria
 
 None as a phase; each task has its own acceptance criteria.
