@@ -163,8 +163,10 @@ export function applyEvent(state: WorldState, envelope: EventEnvelope): WorldSta
  * every record it did not touch kept. The web store tracks the last applied seq beside it.
  */
 export function foldEvent(state: WorldState, envelope: EventEnvelope): WorldState {
-  const folded = foldRows(state, envelope);
-  if (folded === state || sameRecords(folded, state)) return state;
+  // An event type this build does not know (an imported log from a newer one) falls out of the
+  // switch: it changes nothing.
+  const folded = foldRows(state, envelope) as WorldState | undefined;
+  if (!folded || folded === state || sameRecords(folded, state)) return state;
   return { ...folded, seq: envelope.seq };
 }
 
