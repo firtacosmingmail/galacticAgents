@@ -22,6 +22,8 @@ export { CLOSE_UNAUTHORIZED };
 export const CLOSE_BAD_HELLO = 4400;
 export const CLOSE_HELLO_TIMEOUT = 4408;
 export const CLOSE_PROTOCOL_VIOLATION = 4002;
+/** The history was cleared (P8-34): the client reconnects and, the log being new, takes a snapshot. */
+export const CLOSE_HISTORY_CLEARED = 4012;
 
 export const HELLO_TIMEOUT_MS = 5_000;
 

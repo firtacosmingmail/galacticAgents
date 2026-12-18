@@ -128,7 +128,18 @@ export function isEmptyDatabase(db: Database): boolean {
  * Folds the log into domain rows, from the seeded catalogue: the server-side rebuild path. A
  * retired demo body (P7-07) leaves the world but keeps its tombstone row, as `retireBody` does.
  */
-export function foldRows(seed: readonly Body[], events: readonly ExportedEvent[]): ExportedRows {
+export function foldRows(seed: readonly Body[], events: Iterable<ExportedEvent>): ExportedRows {
+  return foldLog(seed, events).rows;
+}
+
+/**
+ * The rows (`foldRows`) and standalone work's approvals (`foldStandalone`) of one pass over a log:
+ * the history clear's replay check (P8-34) streams a large log through it once.
+ */
+export function foldLog(
+  seed: readonly Body[],
+  events: Iterable<ExportedEvent>,
+): { rows: ExportedRows; standalone: StandaloneApprovals } {
   let world: WorldState = {
     ...emptyWorld(),
     bodies: Object.fromEntries(seed.map((b) => [b.id, b])),
@@ -146,16 +157,19 @@ export function foldRows(seed: readonly Body[], events: readonly ExportedEvent[]
   const bodies = new Map(Object.entries(world.bodies));
   for (const [id, body] of retired) if (!bodies.has(id)) bodies.set(id, body);
   return {
-    bodies: [...bodies.values()],
-    projects: Object.values(world.projects),
-    tasks: Object.values(world.tasks),
-    agents: Object.values(world.agents),
-    questions: Object.values(world.questions),
-    proposals: Object.values(world.proposals),
-    deliverables: Object.values(world.deliverables),
-    areas: Object.values(world.areas ?? {}),
-    jobs: Object.values(world.jobs ?? {}),
-    panels: Object.values(world.panels ?? {}),
+    rows: {
+      bodies: [...bodies.values()],
+      projects: Object.values(world.projects),
+      tasks: Object.values(world.tasks),
+      agents: Object.values(world.agents),
+      questions: Object.values(world.questions),
+      proposals: Object.values(world.proposals),
+      deliverables: Object.values(world.deliverables),
+      areas: Object.values(world.areas ?? {}),
+      jobs: Object.values(world.jobs ?? {}),
+      panels: Object.values(world.panels ?? {}),
+    },
+    standalone: world.standalone,
   };
 }
 
@@ -163,13 +177,8 @@ export function foldRows(seed: readonly Body[], events: readonly ExportedEvent[]
  * Standalone work's marks, grants and recorded approvals as the log folds them: the one row
  * 'standalone' (migration 0022), which the export's rows do not list, so it is always the log's.
  */
-export function foldStandalone(events: readonly ExportedEvent[]): StandaloneApprovals {
-  let world: WorldState = emptyWorld();
-  for (const e of events) {
-    const envelope = { seq: e.seq, at: e.at, event: e.event } as unknown as EventEnvelope;
-    world = (applyEvent(world, envelope) as WorldState | undefined) ?? world;
-  }
-  return world.standalone;
+export function foldStandalone(events: Iterable<ExportedEvent>): StandaloneApprovals {
+  return foldLog([], events).standalone;
 }
 
 /** JSON with sorted keys: two rows are equal when their canonical forms are. */

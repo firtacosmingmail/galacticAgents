@@ -26,6 +26,7 @@ export * from './budget.js';
 export * from './storage.js';
 export * from './world.js';
 export * from './backup.js';
+export * from './history-clear.js';
 export * from './slash.js';
 export * from './deliverables.js';
 export * from './remote.js';
