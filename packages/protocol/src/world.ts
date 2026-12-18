@@ -787,7 +787,9 @@ function withLastRun(
  * The system summary counts (P2-15) of a folded world: the same pure function the server uses,
  * over the same rows, so the badge never disagrees with the server's view.
  */
-export function summaryOf(world: WorldState): SystemSummary {
+export function summaryOf(
+  world: Pick<WorldState, 'questions' | 'tasks' | 'projects'>,
+): SystemSummary {
   return summarize({
     questions: Object.values(world.questions),
     tasks: Object.values(world.tasks),

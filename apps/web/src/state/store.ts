@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useShallow } from 'zustand/react/shallow';
 import {
   STORAGE_OK,
   type ChatMessage,
@@ -368,3 +369,20 @@ export const useAppStore = create<AppState>((set, get) => ({
  */
 export const sceneWorld = (s: Pick<AppState, 'world' | 'replayWorld'>): WorldState =>
   s.replayWorld ?? s.world;
+
+/**
+ * Some of the live world's records (P8-31), for a component that reads only those: it renders
+ * again when one of them changes, not for a status, a cost report or any other record's change
+ * (`useAppStore((s) => s.world)` renders for all of them).
+ */
+export function useWorld<K extends Exclude<keyof WorldState, 'seq'>>(
+  ...keys: K[]
+): Pick<WorldState, K> {
+  return useAppStore(
+    useShallow((s) => {
+      const rows = {} as Pick<WorldState, K>;
+      for (const key of keys) rows[key] = s.world[key];
+      return rows;
+    }),
+  );
+}
