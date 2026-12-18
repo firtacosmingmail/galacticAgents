@@ -6,6 +6,7 @@ import { NotificationSettings } from '../notifications/NotificationSettings.js';
 import { PushSettings } from '../../pwa/PushSettings.js';
 import { AccessToken } from './AccessToken.js';
 import { Backups } from './Backups.js';
+import { ClearHistory } from './ClearHistory.js';
 import { DeviceQuality } from './DeviceQuality.js';
 import { IDE } from './IdeSetting.js';
 import { PreflightCheck } from './PreflightCheck.js';
@@ -104,6 +105,9 @@ export function SettingsPage({ token }: { token: string }) {
 
       {/* P8-03: the backup files, "Back up now" and the map export (Mac only). */}
       <Backups token={token} />
+
+      {/* P8-34: deleting finished work for good, after a backup (Mac only). */}
+      <ClearHistory token={token} />
 
       <AccessToken
         token={token}

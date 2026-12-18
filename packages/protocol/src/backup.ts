@@ -9,9 +9,10 @@ import { Panel } from './dashboard.js';
 
 /**
  * Why a backup file exists: `auto` — the daily scheduled copy; `manual` — "Back up now" in the
- * settings; `pre-import` — the copy `galactic import --replace` takes of the database it replaces.
+ * settings; `pre-import` — the copy `galactic import --replace` takes of the database it replaces;
+ * `pre-clear` — the copy "Clear history" takes right before it deletes anything (P8-34).
  */
-export const BackupKind = z.enum(['auto', 'manual', 'pre-import']);
+export const BackupKind = z.enum(['auto', 'manual', 'pre-import', 'pre-clear']);
 export type BackupKind = z.infer<typeof BackupKind>;
 
 /** One backup file in `<dataDir>/backups/` (a complete SQLite database, mode 0600). */
@@ -48,7 +49,7 @@ export const BackupSchedule = z.object({
   keepDaily: z.number().int().nonnegative(),
   /** And the newest of each of the last `keepWeekly` weeks with one (ISO weeks, UTC). */
   keepWeekly: z.number().int().nonnegative(),
-  /** The newest `keepManual` manual backups, and as many pre-import copies. */
+  /** The newest `keepManual` manual backups, and as many pre-import and pre-clear copies. */
   keepManual: z.number().int().nonnegative(),
 });
 export type BackupSchedule = z.infer<typeof BackupSchedule>;

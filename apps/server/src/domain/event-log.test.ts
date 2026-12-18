@@ -258,6 +258,44 @@ describe('EventLog readers', () => {
     expect(log.snapshot().logId).toBe(log.logId);
   });
 
+  it('renews its identity at the commit of the command that asks, never on a rollback (P8-34)', () => {
+    const db = openDatabase(':memory:');
+    const log = new EventLog(db);
+    const first = log.logId;
+    expect(() => log.renewLogId()).toThrow(/inside a command/);
+    expect(() =>
+      log.runCommand(() => {
+        log.renewLogId();
+        throw new Error('refused');
+      }),
+    ).toThrow('refused');
+    expect(log.logId).toBe(first);
+    expect(new EventLog(db).logId).toBe(first);
+    // A nested command that renews and fails is rolled back with its renewal; the outer commits.
+    log.runCommand(({ emit }) => {
+      expect(() =>
+        log.runCommand(() => {
+          log.renewLogId();
+          throw new Error('nested');
+        }),
+      ).toThrow('nested');
+      emit({ type: 'agent.idle', agentId: 'a' });
+    });
+    expect(log.logId).toBe(first);
+    let seen: string | undefined;
+    log.subscribe(() => (seen = log.logId));
+    const renewed = log.runCommand(({ emit }) => {
+      const id = log.renewLogId();
+      expect(log.logId).toBe(first); // not before the commit
+      emit({ type: 'agent.idle', agentId: 'a' });
+      return id;
+    }).value;
+    expect(log.logId).toBe(renewed);
+    expect(seen).toBe(renewed); // subscribers see the new identity with the command's events
+    expect(new EventLog(db).logId).toBe(renewed);
+    expect(log.canReplayFrom(1, first)).toBe(false);
+  });
+
   it('never reuses a seq, even after the newest event is deleted (P0-15)', () => {
     const log = fresh();
     log.runCommand(({ emit }) => emit({ type: 'agent.idle', agentId: 'a' }));

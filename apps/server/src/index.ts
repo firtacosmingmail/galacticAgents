@@ -35,6 +35,7 @@ import { failClosedFakeRequestJudge, failClosedFakeScopeJudge } from './adapters
 import { FakeAdapter } from './adapters/fake/fake-adapter.js';
 import { DEV_FAKE_COMMANDS } from './adapters/fake/scenario.js';
 import { BACKUP_CHECK_INTERVAL_MS, BACKUP_DIR, BackupService } from './db/backup.js';
+import { HistoryClearService } from './domain/history-clear.js';
 import { acquireDataLock, DataLockError, removeStaleTempDatabases } from './db/data-lock.js';
 import { openDatabase } from './db/database.js';
 import { CONVERSION_RETRY_ENV, startupConversion } from './db/vacuum.js';
@@ -340,6 +341,27 @@ const backups = new BackupService({
     : {}),
   log: { info: (m) => console.log(m), warn: (m) => console.warn(m) },
 });
+// "Clear history" (P8-34): a `pre-clear` backup first (after any backup under way), refused while
+// work it would remove still runs; afterwards the runtime forgets the removed agents.
+const historyClear = new HistoryClearService({
+  log,
+  backup: async () => {
+    await backups.idle();
+    return backups.backupNow('pre-clear');
+  },
+  isLive: (agentId) =>
+    composed.runtime.liveAgents().some((a) => a.id === agentId) ||
+    composed.runnerOf(agentId) !== undefined ||
+    supervisor.livePid(agentId) !== undefined,
+  onCleared: (outcome) => {
+    statuses.forget(outcome.agents);
+    composed.workStates.rebuild(log.eventsSince(0, Number.MAX_SAFE_INTEGER));
+    console.log(
+      `History cleared: ${outcome.counts.projects} projects, ${outcome.counts.tasks} tasks, ` +
+        `${outcome.counts.agents} agents, ${outcome.counts.events} events removed`,
+    );
+  },
+});
 // Opening on the Mac (P9-03): the IDE setting is read at each Open in IDE.
 const opener = new Opener({ ideSetting: () => config.deliverables?.ide ?? 'auto' });
 // The settings page (P25-01): caps and retention apply live through the runtime and the job.
@@ -516,6 +538,15 @@ const app = buildApp({
   push,
   storage: composed.storage,
   backups,
+  historyClear: {
+    service: historyClear,
+    // Clearing from an agent's or a run's process is refused: only the user clears (P8-34).
+    peer: agentPeerGuard({
+      table: osProcessTable(),
+      refusal:
+        'Clearing the history from an agent’s or a run’s process is refused: the user does it from the settings on the Mac.',
+    }),
+  },
   ...(composed.deliverableCopies ? { deliverableCopies: composed.deliverableCopies } : {}),
   ...(composed.runs && composed.runOutput
     ? {

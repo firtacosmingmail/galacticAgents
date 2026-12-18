@@ -37,7 +37,8 @@ function classify(
   | 'job'
   | 'job_run'
   | 'panel'
-  | 'panels' {
+  | 'panels'
+  | 'history' {
   switch (e.type) {
     case 'agent.created':
     case 'agent.updated':
@@ -152,6 +153,8 @@ function classify(
       return 'panel';
     case 'panels.arranged':
       return 'panels';
+    case 'history.cleared':
+      return 'history';
     default:
       return assertNever(e);
   }

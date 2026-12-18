@@ -5,7 +5,12 @@ import type { StatusStore } from '../runtime/status-store.js';
 import type { StorageMonitor } from '../runtime/storage-health.js';
 import type { TranscriptPipeline } from '../runtime/transcripts.js';
 import type { RunOutput } from '../deliverables/run-output.js';
-import { CLOSE_PROTOCOL_VIOLATION, send, type SessionHandler } from './gateway.js';
+import {
+  CLOSE_HISTORY_CLEARED,
+  CLOSE_PROTOCOL_VIOLATION,
+  send,
+  type SessionHandler,
+} from './gateway.js';
 import { buildSnapshot } from './snapshot.js';
 
 /** Run output subscriptions one socket may hold at once (review N2). */
@@ -90,6 +95,13 @@ export function createSessionHandler(log: EventLog, opts: SessionOptions = {}): 
       if (!ready()) return;
       lastSent = envelope.seq;
       send(socket, { type: 'event', ...envelope });
+      if (envelope.event.type === 'history.cleared') {
+        // The rows this client folded are gone, and the log has a new identity (P8-34): it
+        // reconnects, its `logId` no longer matches, and it takes a fresh snapshot — the path a
+        // restored database takes, transcript subscriptions included.
+        teardown();
+        socket.close(CLOSE_HISTORY_CLEARED, 'history cleared');
+      }
     };
 
     // 1. Subscribe first, then read: same tick, so nothing is missed.

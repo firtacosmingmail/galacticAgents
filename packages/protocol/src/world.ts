@@ -761,6 +761,8 @@ function foldRows(state: WorldState, envelope: EventEnvelope): WorldState {
     }
     case 'job.values_cleared':
       return next; // the run data is on the server; the command deletes it
+    case 'history.cleared':
+      return next; // the rows are gone already; the client takes a fresh snapshot (P8-34)
   }
 }
 
