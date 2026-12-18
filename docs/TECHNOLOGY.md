@@ -617,13 +617,13 @@ A project-scoped rule, approval, mark or grant goes with its project. A standalo
 
 1. It folds the whole log with the map import's fold (`foldLog`, from the catalogue a fresh migrated database seeds) and notes the differences the log and the rows already have (`diffRows`, plus the standalone row). An older build may have changed a row without an event. Those differences are tolerated, left as they are and reported (`priorDifferences`).
 2. It deletes the rows and events (`defer_foreign_keys`) and frees the bodies.
-3. It folds the remaining log again. Any **new** difference, or any `foreign_key_check` row, throws `HistoryClearError('drift')`, so nothing is deleted and the differences are listed (409).
+3. It folds the remaining log again. Any **new** difference, or any `foreign_key_check` row that was not already reported before the deletes, throws `HistoryClearError('drift')`, so nothing is deleted and the differences are listed (409). A fold that fails at all, before or after, refuses the same way: a check that cannot run never passes. The standalone row's lines carry its values, so an older difference tolerates only itself.
 4. `EventLog.renewLogId()` writes a new `log_id`. It is taken on at the commit, before the command's events are published, and dropped on a rollback.
 5. The command logs `history.cleared {by, removed counts, backup}` (it folds to nothing).
 
 The ws session closes every socket on `history.cleared` (`CLOSE_HISTORY_CLEARED` 4012). The client reconnects with its old `logId` and takes a snapshot, the path a restored database takes (§6.4), transcript subscriptions included. The log is `AUTOINCREMENT`, so no `seq` is reused.
 
-**The service (`HistoryClearService`, `http/history-clear-routes.ts`).** `GET /api/history/clear` is the dry run (`HistoryClearPreview`: counts, blockers, size). `POST {confirm: true}` runs the clear:
+**The service (`HistoryClearService`, `http/history-clear-routes.ts`).** `GET /api/history/clear` is the dry run (`HistoryClearPreview`: counts, blockers, size). `POST {confirm: true, selection}` runs the clear, where `selection` is the dry run's (its projects, tasks and cards). The clear removes only the part of it that is still finished when it commits. Work that finished after the dry run, while the dialog was open or the backup was taken, is kept for the next clear, so nothing goes that the user was not shown. A project tree goes only if every project and task in it was confirmed.
 
 1. It refuses (409 `busy`) while work it would remove still runs: an agent live in the runtime, a brain runner or the supervisor, a `running` `agent_processes` row, a deliverable run not `ended`, or a job run `running`.
 2. Nothing to clear does nothing (no backup, same identity).

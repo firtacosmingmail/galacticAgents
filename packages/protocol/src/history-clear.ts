@@ -37,9 +37,23 @@ export const HistoryClearBlocker = z.object({
 });
 export type HistoryClearBlocker = z.infer<typeof HistoryClearBlocker>;
 
+/**
+ * What the user confirmed: the finished projects, tasks and cards the dry run listed. The clear
+ * removes only these (with what is under them) and only if they are still finished when it
+ * commits: work that finished after the dry run is kept for the next clear.
+ */
+export const HistoryClearSelection = z.object({
+  projects: z.array(Id),
+  tasks: z.array(Id),
+  proposals: z.array(Id),
+});
+export type HistoryClearSelection = z.infer<typeof HistoryClearSelection>;
+
 /** `GET /api/history/clear`: the dry run (nothing is changed). Mac only, like the clear itself. */
 export const HistoryClearPreview = z.object({
   counts: HistoryClearCounts,
+  /** What the counts cover; the `POST` sends it back. */
+  selection: HistoryClearSelection,
   /** Work to remove that still runs; non-empty: `POST` is refused (409 `busy`). */
   running: z.array(HistoryClearBlocker),
   /** The database's size now, in bytes. */
@@ -47,8 +61,14 @@ export const HistoryClearPreview = z.object({
 });
 export type HistoryClearPreview = z.infer<typeof HistoryClearPreview>;
 
-/** `POST /api/history/clear`'s body: the confirmation, spelled out (a bare POST is refused). */
-export const HistoryClearRequest = z.object({ confirm: z.literal(true) });
+/**
+ * `POST /api/history/clear`'s body: the confirmation, spelled out (a bare POST is refused), and
+ * the selection the user saw and confirmed (the dry run's).
+ */
+export const HistoryClearRequest = z.object({
+  confirm: z.literal(true),
+  selection: HistoryClearSelection,
+});
 export type HistoryClearRequest = z.infer<typeof HistoryClearRequest>;
 
 /** `POST /api/history/clear`: what was removed. */

@@ -4,13 +4,14 @@ import {
   HistoryClearResponse,
   type HistoryClearBlocker,
   type HistoryClearCounts,
+  type HistoryClearSelection,
 } from '@galactic/protocol';
 
 /**
  * "Clear history" in the settings (P8-34; SPEC decision 168): what would be deleted for good —
  * every finished project and finished standalone task with everything under them (counts from
- * the server's dry run, `GET /api/history/clear`) — a confirmation, then the clear (`POST`) and
- * what it did. A backup is taken first, by the server. Refused while work it would remove still
+ * the server's dry run, `GET /api/history/clear`) — a confirmation, then the clear (`POST`, with
+ * the dry run's selection: work that finished since is not removed) and what it did. A backup is taken first, by the server. Refused while work it would remove still
  * runs (listed). On the Mac only: a remote client gets 403 `remote_control` and the section says to
  * use the Mac. After a clear the server makes every page take a fresh snapshot; this section keeps
  * its own result on screen.
@@ -18,7 +19,8 @@ import {
 
 export interface ClearHistoryApi {
   preview(): Promise<HistoryClearPreview>;
-  clear(): Promise<HistoryClearResponse>;
+  /** Clears what the dry run listed (`selection`) and the user confirmed, nothing else. */
+  clear(selection: HistoryClearSelection): Promise<HistoryClearResponse>;
 }
 
 export class ClearHistoryApiError extends Error {
@@ -37,36 +39,37 @@ export function createClearHistoryApi(
   token: string,
   fetchImpl: typeof fetch = (...a) => fetch(...a),
 ): ClearHistoryApi {
-  const call = async (method: 'GET' | 'POST'): Promise<unknown> => {
+  const call = async (method: 'GET' | 'POST', body?: unknown): Promise<unknown> => {
     const res = await fetchImpl('/api/history/clear', {
       method,
       headers: {
         authorization: `Bearer ${token}`,
         ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
       },
-      ...(method === 'POST' ? { body: JSON.stringify({ confirm: true }) } : {}),
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     });
-    let body: Record<string, unknown> = {};
+    let answer: Record<string, unknown> = {};
     try {
-      body = (await res.json()) as Record<string, unknown>;
+      answer = (await res.json()) as Record<string, unknown>;
     } catch {
       // not JSON: the status says enough
     }
     if (!res.ok) {
       throw new ClearHistoryApiError(
         res.status,
-        (body['message'] as string | undefined) ??
-          (body['error'] as string | undefined) ??
+        (answer['message'] as string | undefined) ??
+          (answer['error'] as string | undefined) ??
           `${res.status}`,
-        body['error'] as string | undefined,
-        Array.isArray(body['running']) ? (body['running'] as HistoryClearBlocker[]) : [],
+        answer['error'] as string | undefined,
+        Array.isArray(answer['running']) ? (answer['running'] as HistoryClearBlocker[]) : [],
       );
     }
-    return body;
+    return answer;
   };
   return {
     preview: async () => HistoryClearPreview.parse(await call('GET')),
-    clear: async () => HistoryClearResponse.parse(await call('POST')),
+    clear: async (selection) =>
+      HistoryClearResponse.parse(await call('POST', { confirm: true, selection })),
   };
 }
 
@@ -137,12 +140,12 @@ export function ClearHistory({ token, api: injected }: { token: string; api?: Cl
     };
   }, [load]);
 
-  const clear = async () => {
+  const clear = async (selection: HistoryClearSelection) => {
     setBusy(true);
     setFailure(undefined);
     setResult(undefined);
     try {
-      setResult(await api.clear());
+      setResult(await api.clear(selection));
       setConfirming(false);
       await load();
     } catch (error) {
@@ -229,7 +232,7 @@ export function ClearHistory({ token, api: injected }: { token: string; api?: Cl
               <span>
                 Delete {words.slice(0, 2).join(' and ')} and everything under them for good?
               </span>
-              <button type="button" disabled={busy} onClick={() => void clear()}>
+              <button type="button" disabled={busy} onClick={() => void clear(preview.selection)}>
                 {busy ? 'Clearing…' : 'Delete for good'}
               </button>
               <button

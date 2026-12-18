@@ -15,6 +15,7 @@ import {
   type HistoryClearCounts,
   type HistoryClearPreview,
   type HistoryClearResponse,
+  type HistoryClearSelection,
   type Host,
   type Id,
   type WorkState,
@@ -56,9 +57,15 @@ import { standaloneOf } from './waykeeper-approvals.js';
  * deletes the remaining log must rebuild exactly the remaining rows. Inside the one transaction
  * the clear folds the remaining log with the map import's fold (`foldLog`, from the seeded body
  * catalogue) and compares (`diffRows`, the standalone row too); any difference the log and the
- * rows did not already have before the clear (folded the same way first), and any broken foreign
- * key, rolls everything back and refuses with the differences. Differences that were there before
- * (rows changed without an event by an older build) are left as they were and reported.
+ * rows did not already have before the clear (folded the same way first), any foreign key the
+ * deletes broke, and a fold that fails at all (before or after), rolls everything back and
+ * refuses with the differences. Differences and orphan rows that were there before (rows changed
+ * without an event by an older build) are left as they were and reported.
+ *
+ * **Only what was confirmed.** The dry run returns its selection (projects, tasks, cards); the
+ * user confirms it, and the clear removes the part of it that is still finished when it commits,
+ * never work that finished after the dry run (or during the backup) — that waits for the next
+ * clear, so nothing goes that the user was not shown.
  *
  * The clear is one command: the deletes, the bodies freed, the check, a new log identity
  * (`EventLog.renewLogId`: a client resuming from a `seq` of the old story takes a snapshot) and
@@ -107,8 +114,27 @@ export class HistoryClearError extends Error {
   }
 }
 
-/** What would go (or goes): the selection from the tables as they are now. */
-export function selectHistory(t: Tables): HistorySelection {
+/**
+ * What would go (or goes): the selection from the tables as they are now. With `confirmed` (what
+ * the user saw in the dry run and confirmed), only the part of it that was confirmed: a project
+ * tree goes only if every project and task in it was confirmed, a standalone task or a card only
+ * if it was — work that finished after the dry run stays for the next clear.
+ */
+export function selectHistory(t: Tables, confirmed?: HistoryClearSelection): HistorySelection {
+  const ok = (list: readonly Id[] | undefined) => {
+    const set = list ? new Set(list) : undefined;
+    return (id: Id) => set === undefined || set.has(id);
+  };
+  const okProject = ok(confirmed?.projects);
+  const okTask = ok(confirmed?.tasks);
+  const okProposal = ok(confirmed?.proposals);
+  const allTasks = t.tasks.all();
+  const tasksOf = new Map<Id, Id[]>();
+  for (const task of allTasks) {
+    if (task.projectId !== undefined) {
+      tasksOf.set(task.projectId, [...(tasksOf.get(task.projectId) ?? []), task.id]);
+    }
+  }
   const projects = t.projects.all();
   const children = new Map<Id, Id[]>();
   const known = new Set(projects.map((p) => p.id));
@@ -127,16 +153,23 @@ export function selectHistory(t: Tables): HistorySelection {
       for (const child of children.get(id) ?? []) walk(child);
     };
     walk(root.id);
-    if (tree.every((id) => FINISHED_PROJECT.has(state.get(id)!))) {
+    if (
+      tree.every(
+        (id) =>
+          FINISHED_PROJECT.has(state.get(id)!) &&
+          okProject(id) &&
+          (tasksOf.get(id) ?? []).every(okTask),
+      )
+    ) {
       for (const id of tree) removedProjects.add(id);
     }
   }
 
   const tasks = new Set<Id>();
-  for (const task of t.tasks.all()) {
+  for (const task of allTasks) {
     if (task.projectId !== undefined) {
       if (removedProjects.has(task.projectId)) tasks.add(task.id);
-    } else if (FINISHED_STANDALONE.has(task.state)) tasks.add(task.id);
+    } else if (FINISHED_STANDALONE.has(task.state) && okTask(task.id)) tasks.add(task.id);
   }
 
   const agents = new Set<Id>();
@@ -179,7 +212,7 @@ export function selectHistory(t: Tables): HistorySelection {
     owners.set(proposalId, [...(owners.get(proposalId) ?? []), host]);
   };
   for (const p of projects) own(p.meta?.['proposalId'], { kind: 'project', id: p.id });
-  for (const task of t.tasks.all()) own(task.meta?.['proposalId'], { kind: 'task', id: task.id });
+  for (const task of allTasks) own(task.meta?.['proposalId'], { kind: 'task', id: task.id });
   const proposals = new Set<Id>();
   for (const card of t.proposals.all()) {
     const project = (id: Id | undefined) =>
@@ -199,7 +232,9 @@ export function selectHistory(t: Tables): HistorySelection {
     }
     const mine = owners.get(card.id) ?? [];
     const decided = card.state === 'approved' || card.state === 'rejected';
-    if (mine.length > 0 ? mine.every(removedHost) : decided) proposals.add(card.id);
+    if ((mine.length > 0 ? mine.every(removedHost) : decided) && okProposal(card.id)) {
+      proposals.add(card.id);
+    }
   }
 
   const bodies = new Set<Id>();
@@ -496,14 +531,21 @@ function seededBodies(): Body[] {
 
 /**
  * Every difference between what the log folds to and what the tables hold (the rows the map
- * import checks, and the standalone row), as readable lines; empty when they agree.
+ * import checks, and the standalone row), as readable lines; empty when they agree. A fold that
+ * fails refuses the clear (`drift`) whether before or after the deletes: a check that cannot run
+ * must never pass.
  */
 function differences(db: Database, t: Tables, seed: readonly Body[]): string[] {
   let folded: ReturnType<typeof foldLog>;
   try {
     folded = foldLog(seed, readLog(db));
   } catch (error) {
-    return [`the rebuild failed: ${error instanceof Error ? error.message : String(error)}`];
+    const why = `the rebuild failed: ${error instanceof Error ? error.message : String(error)}`;
+    throw new HistoryClearError(
+      'drift',
+      `The log could not be replayed (${why}); nothing was cleared.`,
+      { differences: [why] },
+    );
   }
   const lines = diffRows(folded.rows, {
     bodies: t.bodies.all(),
@@ -520,7 +562,10 @@ function differences(db: Database, t: Tables, seed: readonly Body[]): string[] {
   const stored = standaloneOf(t);
   for (const key of ['approvalMarks', 'sendGrants', 'recordedApprovals'] as const) {
     if (JSON.stringify(folded.standalone[key]) !== JSON.stringify(stored[key])) {
-      lines.push(`standalone ${key}: the log and the row differ`);
+      // The values are in the line: an older difference tolerates only this exact one.
+      lines.push(
+        `standalone ${key}: ${JSON.stringify(folded.standalone[key])} ≠ ${JSON.stringify(stored[key])}`,
+      );
     }
   }
   return lines;
@@ -619,12 +664,31 @@ function countsOf(
   };
 }
 
+/** The rows `foreign_key_check` reports, as lines (the same row gives the same line). */
+function foreignKeyProblems(db: Database): string[] {
+  return (
+    db.pragma('foreign_key_check') as {
+      table: string;
+      rowid: number;
+      parent: string;
+      fkid: number;
+    }[]
+  ).map((r) => `${r.table} row ${r.rowid} points at a missing ${r.parent} row (key ${r.fkid})`);
+}
+
 export interface ClearOptions {
   /** Whether an agent has a live session or process (the runtime's view); default: none has. */
   isLive?: (agentId: Id) => boolean;
   by?: Actor;
   /** The `pre-clear` backup's file name, recorded on `history.cleared`. */
   backup?: string;
+  /** What the user confirmed (the dry run's selection): nothing else is removed. */
+  confirmed?: HistoryClearSelection;
+}
+
+/** The part of a selection the user confirms (what is under it follows from it). */
+function confirmable(s: HistorySelection): HistoryClearSelection {
+  return { projects: [...s.projects], tasks: [...s.tasks], proposals: [...s.proposals] };
 }
 
 /** The dry run: what the clear would remove now, and what still runs. Changes nothing. */
@@ -636,7 +700,7 @@ export async function previewHistoryClear(
   const running = blockersOf(log, s, opts.isLive ?? (() => false));
   const bytes = databaseBytes(log.db);
   const events = isEmpty(s) ? 0 : await countEventsToRemove(log.db, s, opts.pause ?? nextTick);
-  return { counts: countsOf(log.db, s, events), running, bytes };
+  return { counts: countsOf(log.db, s, events), selection: confirmable(s), running, bytes };
 }
 
 export interface ClearOutcome {
@@ -660,7 +724,7 @@ export function clearHistory(log: EventLog, opts: ClearOptions = {}): ClearOutco
   const { value, events } = log.runCommand((ctx): ClearOutcome => {
     const { db } = log;
     const t = ctx.tables;
-    const s = selectHistory(t);
+    const s = selectHistory(t, opts.confirmed);
     if (isEmpty(s)) {
       return {
         counts: countsOf(db, s, 0, 0),
@@ -674,6 +738,8 @@ export function clearHistory(log: EventLog, opts: ClearOptions = {}): ClearOutco
     if (running.length > 0) throw busy(running);
     // What the log and the rows disagreed on before: left as it is, never blamed on the clear.
     const before = differences(db, t, seed);
+    // Rows already pointing at nothing (an older build's orphan) are not the clear's doing either.
+    const orphansBefore = new Set(foreignKeyProblems(db));
     const seqs = eventsToRemove(db, s);
 
     // Rows reference each other (questions their agent, a sub-project its parent): checked once
@@ -733,9 +799,7 @@ export function clearHistory(log: EventLog, opts: ClearOptions = {}): ClearOutco
 
     const prior = new Set(before);
     const after = differences(db, t, seed);
-    const broken = (
-      db.pragma('foreign_key_check') as { table: string; rowid: number; parent: string }[]
-    ).map((r) => `${r.table} row ${r.rowid} points at a removed ${r.parent} row`);
+    const broken = foreignKeyProblems(db).filter((line) => !orphansBefore.has(line));
     const fresh = [...after.filter((line) => !prior.has(line)), ...broken];
     if (fresh.length > 0) {
       throw new HistoryClearError(
@@ -798,7 +862,10 @@ export class HistoryClearService {
     });
   }
 
-  async clear(by: Actor = { type: 'user' }): Promise<HistoryClearResponse> {
+  async clear(
+    confirmed: HistoryClearSelection,
+    by: Actor = { type: 'user' },
+  ): Promise<HistoryClearResponse> {
     if (this.running) {
       throw new HistoryClearError('busy', 'A clear is already under way.', { running: [] });
     }
@@ -807,7 +874,7 @@ export class HistoryClearService {
       const { log } = this.opts;
       const bytesBefore = databaseBytes(log.db);
       // Before the backup: nothing to clear, or something still running, takes no copy.
-      const s = selectHistory(log.tables);
+      const s = selectHistory(log.tables, confirmed);
       if (isEmpty(s)) {
         return {
           counts: countsOf(log.db, s, 0, 0),
@@ -834,7 +901,12 @@ export class HistoryClearService {
             'nothing was cleared.',
         );
       }
-      const outcome = clearHistory(log, { ...this.liveOption(), by, backup: backup.name });
+      const outcome = clearHistory(log, {
+        ...this.liveOption(),
+        by,
+        backup: backup.name,
+        confirmed,
+      });
       this.opts.onCleared?.(outcome);
       await vacuumIncrementally(log.db, this.opts.pause ? { pause: this.opts.pause } : {});
       return {
