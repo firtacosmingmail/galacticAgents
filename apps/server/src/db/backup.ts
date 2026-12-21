@@ -58,7 +58,7 @@ export const BACKUP_DIR = 'backups';
 /** How often the schedule looks whether a backup is due. */
 export const BACKUP_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
-const NAME = /^galactic-(\d{8}T\d{9}Z)-(auto|manual|pre-import)\.sqlite$/;
+const NAME = /^galactic-(\d{8}T\d{9}Z)-(auto|manual|pre-import|pre-clear)\.sqlite$/;
 
 export interface BackupServiceOptions {
   db: Database;
@@ -136,9 +136,9 @@ const weekKey = (iso: string) => Math.floor((dayKey(iso) + 3) / 7);
 
 /**
  * The rotation: which backups to delete. Automatic ones: the newest of each of the last
- * `keepDaily` days that have one, plus the newest of each of the last `keepWeekly` weeks; manual
- * and pre-import copies: the newest `keepManual` of each kind. The newest backup of each kind is
- * always kept.
+ * `keepDaily` days that have one, plus the newest of each of the last `keepWeekly` weeks; manual,
+ * pre-import and pre-clear copies: the newest `keepManual` of each kind. The newest backup of each
+ * kind is always kept.
  */
 export function backupsToRemove(
   backups: readonly BackupInfo[],
@@ -160,11 +160,11 @@ export function backupsToRemove(
   newestPer(dayKey, schedule.keepDaily);
   newestPer(weekKey, schedule.keepWeekly);
   // The newest of each kind always stays, whatever the numbers (a `keep*` of 0 included).
-  for (const kind of ['auto', 'manual', 'pre-import'] as const) {
+  for (const kind of ['auto', 'manual', 'pre-import', 'pre-clear'] as const) {
     const newest = newestFirst.find((b) => b.kind === kind);
     if (newest) keep.add(newest.name);
   }
-  for (const kind of ['manual', 'pre-import'] as const) {
+  for (const kind of ['manual', 'pre-import', 'pre-clear'] as const) {
     newestFirst
       .filter((b) => b.kind === kind)
       .slice(0, schedule.keepManual)

@@ -131,7 +131,10 @@ const strip = ({ createdAt: _c, children, ...item }: Sortable): NavItem => ({
  * holds the selected agent (and the path to it) is listed anyway, so a deep link to closed work
  * still shows where it is.
  */
-export function buildNav(world: WorldState, opts: NavOptions = {}): NavModel {
+export function buildNav(
+  world: Pick<WorldState, 'agents' | 'projects' | 'statuses' | 'tasks'>,
+  opts: NavOptions = {},
+): NavModel {
   const taskItem = (taskId: Id): Sortable => {
     const task = world.tasks[taskId]!;
     const agents = agentsFor(world, { taskId });

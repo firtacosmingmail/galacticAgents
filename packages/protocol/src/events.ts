@@ -51,6 +51,7 @@ import {
 } from './deliverables.js';
 import { Panel, PanelChanges, PanelLayout } from './dashboard.js';
 import { Area, FollowUp, Job, JobRun, JobRunOutcome, PublishContext } from './long-term.js';
+import { HistoryClearCounts } from './history-clear.js';
 
 // ---------------------------------------------------------------------------
 // agent.* — emitted by adapters, normalised (TECHNOLOGY §3.4)
@@ -1058,6 +1059,24 @@ export const JobValuesCleared = z.object({
 });
 
 /** Every event that can appear in the `events` log and on the WebSocket stream. */
+// ---------------------------------------------------------------------------
+// history.cleared (P8-34; SPEC decision 168)
+// ---------------------------------------------------------------------------
+
+/**
+ * Settings' "Clear history" deleted every finished project and finished standalone task with
+ * everything under them, and their events (`domain/history-clear.ts`). Written in the transaction
+ * that gives the log a new identity; a connected client is made to reconnect on it and takes a
+ * fresh snapshot. Folds to nothing (the rows are already gone).
+ */
+export const HistoryCleared = z.object({
+  type: z.literal('history.cleared'),
+  by: Actor,
+  removed: HistoryClearCounts,
+  /** The backup taken right before (its file name in `backups/`). */
+  backup: z.string().optional(),
+});
+
 export const Event = z.discriminatedUnion('type', [
   AgentCreated,
   AgentUpdated,
@@ -1148,6 +1167,7 @@ export const Event = z.discriminatedUnion('type', [
   PanelRemoved,
   PanelsArranged,
   JobValuesCleared,
+  HistoryCleared,
 ]);
 export type Event = z.infer<typeof Event>;
 export type EventType = Event['type'];

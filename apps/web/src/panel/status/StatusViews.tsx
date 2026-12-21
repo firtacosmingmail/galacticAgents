@@ -8,7 +8,7 @@ import {
   type SettingsCaps,
   taskLabel,
 } from '@galactic/protocol';
-import { useAppStore } from '../../state/store.js';
+import { useAppStore, useWorld } from '../../state/store.js';
 import { HARMONIZER, selectionKey } from '../../state/selection.js';
 import { currentHarmonizer } from '../../console/hierarchy/HierarchyConsole.js';
 import { ErrorLine, StatePill, useAction, useApi } from '../../console/hierarchy/shared.js';
@@ -375,7 +375,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
  */
 export function AskNarrative({ scope }: { scope: Parameters<typeof narrativeRequest>[0] }) {
   const api = useApi();
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('agents', 'statuses');
   const select = useAppStore((s) => s.select);
   const setView = useDockView((s) => s.setView);
   const { run, error, busy } = useAction();

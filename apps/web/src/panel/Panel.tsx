@@ -8,7 +8,7 @@ import {
   type RefObject,
 } from 'react';
 import type { Agent, Id } from '@galactic/protocol';
-import { useAppStore } from '../state/store.js';
+import { useAppStore, useWorld } from '../state/store.js';
 import type { WorldState } from '../state/reduce.js';
 import { HARMONIZER, selectionKey, type Selection } from '../state/selection.js';
 import { createApi, type Api } from '../console/api.js';
@@ -284,7 +284,10 @@ function useCanonicalSelection(agent: Agent | undefined, selection: Selection) {
 }
 
 /** The agent a selection points at, if the stream has it. */
-function selectedAgent(world: WorldState, selection: Selection): Agent | undefined {
+function selectedAgent(
+  world: Pick<WorldState, 'agents' | 'statuses'>,
+  selection: Selection,
+): Agent | undefined {
   return selection.kind === 'harmonizer' ? currentHarmonizer(world) : world.agents[selection.id];
 }
 
@@ -307,10 +310,12 @@ function MainArea({
   collapsible: boolean;
   container: RefObject<HTMLDivElement | null>;
 }) {
-  const world = useAppStore((s) => s.world);
   const status = useAppStore((s) => s.status);
   const selection = useAppStore((s) => s.selection);
-  const agent = selectedAgent(world, selection);
+  // The selected agent and its label, not the world: the main area (and the chat in it) does not
+  // render again for every change of the world (P8-31).
+  const agent = useAppStore((s) => selectedAgent(s.world, selection));
+  const name = useAppStore((s) => (agent ? agentLabel(agent, s.world) : ''));
   useCanonicalSelection(agent, selection);
   const open = !collapsible || dock.open;
   const view = useDockView((s) => s.view);
@@ -374,8 +379,8 @@ function MainArea({
   const label = !agent
     ? 'main area'
     : agent.role === 'steward'
-      ? agentLabel(agent, world)
-      : `Conversation with ${agentLabel(agent, world)}`;
+      ? name
+      : `Conversation with ${name}`;
   return (
     <main
       ref={mainRef}
@@ -420,7 +425,7 @@ function MainHeader({
   /** The minimise / restore button's state; absent where the dock cannot minimise. */
   toggle?: { open: boolean; set: (open: boolean) => void };
 }) {
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('projects', 'questions', 'statuses', 'tasks');
   const role = agent?.role ?? selection.kind;
   const status = agent ? world.statuses[agent.id] : undefined;
   const minimised = toggle !== undefined && !toggle.open;
@@ -507,7 +512,7 @@ function MainHeader({
  * Harmonizer, not here). A Steward's task controls sit in its view, next to its agent controls.
  */
 function WaykeeperControls({ agent }: { agent: Agent }) {
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('projects', 'statuses', 'tasks');
   const project = agent.projectId ? world.projects[agent.projectId] : undefined;
   return (
     <ControlsStrip
@@ -572,9 +577,8 @@ const SideColumn = memo(function SideColumn({
  * view (P8-18) without one — the view's header names it.
  */
 function ManagedAgentsSection({ onHide }: { onHide?: () => void }) {
-  const world = useAppStore((s) => s.world);
   const selection = useAppStore((s) => s.selection);
-  const agent = selectedAgent(world, selection);
+  const agent = useAppStore((s) => selectedAgent(s.world, selection));
   const supervisor: Id | undefined = agent?.role === 'steward' ? agent.supervisorId : undefined;
   // P5-04: arrow keys between the cards, and the focus kept in the list when a card goes away.
   const ref = useRef<HTMLElement>(null);
@@ -628,7 +632,7 @@ const INBOX_CARD = 'article.card';
 const MAIN_QUESTION = 'article.card.question:not(.answered), form.stw-composer';
 
 function AgentLinks({ ids }: { ids: Id[] }) {
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('agents', 'projects', 'statuses', 'tasks');
   const selection = useAppStore((s) => s.selection);
   return (
     <ul className="pnl-agents">

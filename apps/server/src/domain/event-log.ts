@@ -98,9 +98,18 @@ export class EventLog {
   /**
    * Identity of this log, generated once when the database is created and kept in `settings`.
    * A client may only resume (`hello{lastEventId, logId}`) against the log it took its state
-   * from; a deleted or replaced database gives it a snapshot instead of an unrelated replay.
+   * from; a deleted or replaced database gives it a snapshot instead of an unrelated replay, and
+   * so does a log whose history was cleared (`renewLogId`, P8-34).
    */
-  readonly logId: string;
+  get logId(): string {
+    return this.currentLogId;
+  }
+  private currentLogId: string;
+  /**
+   * The identity `renewLogId` wrote in the transaction under way (and the command depth it was
+   * written at), taken on at its commit.
+   */
+  private renewed: { id: string; depth: number } | undefined;
   private readonly now: () => string;
   private readonly onSubscriberError: (error: unknown, envelope: EventEnvelope) => void;
   readonly maxReplay: number;
@@ -145,7 +154,7 @@ export class EventLog {
     );
     this.selectMax = db.prepare('SELECT COALESCE(MAX(id), 0) AS seq FROM events');
     this.selectMin = db.prepare('SELECT COALESCE(MIN(id), 0) AS seq FROM events');
-    this.logId = this.loadLogId();
+    this.currentLogId = this.loadLogId();
     this.backfillProjections();
     this.backfillRuns();
   }
@@ -203,6 +212,25 @@ export class EventLog {
     if (row) return row;
     const id = randomUUID();
     this.db.prepare('INSERT INTO settings (key, value) VALUES (?, ?)').run('log_id', id);
+    return id;
+  }
+
+  /**
+   * Gives the log a new identity (P8-34: the history was cleared, so a client's `lastEventId`
+   * no longer names a log it could be caught up from). Call inside a command: the new id is
+   * written in its transaction and taken on when the outermost command commits — before its
+   * events are published — and dropped if it rolls back.
+   */
+  renewLogId(): string {
+    if (this.depth === 0) throw new Error('renewLogId runs inside a command');
+    const id = randomUUID();
+    this.db
+      .prepare(
+        `INSERT INTO settings (key, value) VALUES ('log_id', ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+      )
+      .run(id);
+    this.renewed = { id, depth: this.depth };
     return id;
   }
 
@@ -296,6 +324,8 @@ export class EventLog {
       this.uncommitted.push(...mine);
       if (this.depth === 1) {
         // The outermost command committed: its events (and its nested commands') are published.
+        if (this.renewed) this.currentLogId = this.renewed.id;
+        this.renewed = undefined;
         if (this.uncommitted.length > 0) this.eventCommits++;
         this.pending.push(...this.uncommitted);
         this.uncommitted = [];
@@ -304,6 +334,8 @@ export class EventLog {
       // This command's savepoint (or the whole transaction) was rolled back: so were the events
       // its nested commands inserted. Events of an enclosing publish loop are already committed.
       this.uncommitted.length = mark;
+      // A renewal made by the command rolled back (or a nested one of it) is rolled back with it.
+      if (this.renewed && this.renewed.depth >= this.depth) this.renewed = undefined;
       throw error;
     } finally {
       this.depth--;

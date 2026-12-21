@@ -491,4 +491,23 @@ export const events: { [T in EventType]: Extract<Event, { type: T }> } = {
     upTo: '2026-10-01T09:10:00.000Z',
     by: user,
   },
+  'history.cleared': {
+    type: 'history.cleared',
+    by: user,
+    removed: {
+      projects: 2,
+      tasks: 9,
+      agents: 12,
+      questions: 4,
+      proposals: 3,
+      deliverables: 1,
+      areas: 0,
+      jobs: 0,
+      panels: 0,
+      events: 840,
+      transcriptChunks: 310,
+      bodiesFreed: 2,
+    },
+    backup: 'galactic-20261218T101500000Z-pre-clear.sqlite',
+  },
 };
