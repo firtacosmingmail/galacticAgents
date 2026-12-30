@@ -84,16 +84,51 @@ export function actorLabel(
   return actor.id ? agentLabel(world.agents[actor.id], world) : 'an agent';
 }
 
-/** The agents of the hierarchy that run a project (its Waykeepers) or a task (its Stewards). */
+interface AgentIndex {
+  /** Each task's Stewards, oldest first. */
+  byTask: Map<Id, Agent[]>;
+  /** Each project's Waykeepers, oldest first. */
+  byProject: Map<Id, Agent[]>;
+}
+
+/**
+ * The agents by task and by project (P8-33), built once per `world.agents` object: the reducer
+ * replaces that object on every agent change, so the same object always means the same index.
+ */
+const agentIndexes = new WeakMap<Record<Id, Agent>, AgentIndex>();
+
+function agentIndex(agents: Record<Id, Agent>): AgentIndex {
+  const cached = agentIndexes.get(agents);
+  if (cached) return cached;
+  const byTask = new Map<Id, Agent[]>();
+  const byProject = new Map<Id, Agent[]>();
+  const add = (map: Map<Id, Agent[]>, key: Id, agent: Agent) => {
+    const list = map.get(key);
+    if (list) list.push(agent);
+    else map.set(key, [agent]);
+  };
+  for (const a of Object.values(agents)) {
+    if (a.role === 'steward' && a.taskId != null) add(byTask, a.taskId, a);
+    else if (a.role === 'waykeeper' && a.projectId != null) add(byProject, a.projectId, a);
+  }
+  const byAge = (a: Agent, b: Agent) =>
+    a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id);
+  for (const list of byTask.values()) list.sort(byAge);
+  for (const list of byProject.values()) list.sort(byAge);
+  const index = { byTask, byProject };
+  agentIndexes.set(agents, index);
+  return index;
+}
+
+/**
+ * The agents of the hierarchy that run a project (its Waykeepers) or a task (its Stewards),
+ * oldest first. A fresh array each call: callers may reverse or sort it.
+ */
 export function agentsFor(
   world: Pick<WorldState, 'agents'>,
   of: { projectId: Id } | { taskId: Id },
 ): Agent[] {
-  return Object.values(world.agents)
-    .filter((a) =>
-      'taskId' in of
-        ? a.role === 'steward' && a.taskId === of.taskId
-        : a.role === 'waykeeper' && a.projectId === of.projectId,
-    )
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const index = agentIndex(world.agents);
+  const list = 'taskId' in of ? index.byTask.get(of.taskId) : index.byProject.get(of.projectId);
+  return list ? [...list] : [];
 }

@@ -18,14 +18,15 @@ There are two tools, for two jobs:
 - **Daily**, by itself, into `<data folder>/backups/`. The backup is due 24 h after the newest daily one (the time comes from the file names, so a restart does not reset the clock). It starts at the next check (every 15 minutes) once nothing has happened for 2 minutes, or regardless once it is 6 hours overdue. The copy is made while Mission Control keeps working; a few hundred MB take a second or two.
 - **"Back up now"** in the settings page (Backups section) takes one at once.
 - **Before an import or a restore** that replaces a database holding work, a copy of that database is taken first (`pre-import`).
+- **Before "Clear history"** in the settings deletes finished projects and tasks for good, a copy is taken first (`pre-clear`). If that copy cannot be taken (a full disk, an error), nothing is cleared. To get the cleared work back, restore that copy (below). Everything that happened after the clear is lost then.
 
-Each backup is one file, `galactic-<UTC time>-<kind>.sqlite` (`auto`, `manual` or `pre-import`), readable only by you (mode 0600, folder 0700), and checked with SQLite's integrity check before it is kept. A failed or damaged copy is removed and the settings page says the last backup failed. A copy Mission Control was stopped or killed in the middle of (`….sqlite.partial`) is removed before the next backup; Mission Control waits for a backup under way before it exits on Ctrl-C.
+Each backup is one file, `galactic-<UTC time>-<kind>.sqlite` (`auto`, `manual`, `pre-import` or `pre-clear`), readable only by you (mode 0600, folder 0700), and checked with SQLite's integrity check before it is kept. A failed or damaged copy is removed and the settings page says the last backup failed. A copy Mission Control was stopped or killed in the middle of (`….sqlite.partial`) is removed before the next backup; Mission Control waits for a backup under way before it exits on Ctrl-C.
 
 **A full disk.** A backup is skipped, with one line in the log and a note in the settings, when the disk would keep less than 1 GiB free after the copy. A backup must never be what fills the disk under the live database.
 
 ### How many are kept
 
-After each backup the folder is rotated: the newest daily backup of each of the last **7 days**, the newest of each of the last **4 weeks** (ISO weeks, UTC), and the newest **5** manual backups and **5** pre-import copies. Whatever the numbers, the newest backup of each kind is never deleted (so `"keepManual": 0` cannot delete the copy just taken, or the only pre-import copy of a database you replaced). Files in the folder that are not backups are left alone.
+After each backup the folder is rotated: the newest daily backup of each of the last **7 days**, the newest of each of the last **4 weeks** (ISO weeks, UTC), and the newest **5** manual backups, **5** pre-import copies and **5** pre-clear copies. Whatever the numbers, the newest backup of each kind is never deleted (so `"keepManual": 0` cannot delete the copy just taken, or the only pre-import copy of a database you replaced). Files in the folder that are not backups are left alone.
 
 To change this, add to `config.json`:
 

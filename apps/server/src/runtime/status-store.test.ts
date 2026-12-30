@@ -324,6 +324,24 @@ describe('StatusStore — rebuild and diffs', () => {
     expect(rebuilt.store.live().map((r) => r.agentId)).toEqual(['a-1']);
   });
 
+  it('forgets the records of deleted agents and tells the listeners (P8-34)', () => {
+    const { store } = make();
+    const removed: string[][] = [];
+    store.subscribe((_records, gone) => removed.push(gone));
+    store.rebuild(
+      log([
+        spawned,
+        { type: 'agent.spawned', agentId: 'a-2', role: 'steward', runtime: 'fake', bodyId: 'b-2' },
+      ]),
+    );
+    store.flush();
+    expect(store.forget(['a-1', 'a-unknown'])).toEqual(['a-1']);
+    expect(store.get('a-1')).toBeUndefined();
+    expect(store.all().map((r) => r.agentId)).toEqual(['a-2']);
+    store.flush();
+    expect(removed.at(-1)).toEqual(['a-1']);
+  });
+
   it('batches diffs: many folds, one flush with the latest record per agent', async () => {
     const { store } = make({ flushMs: 30 });
     const batches: StatusRecord[][] = [];

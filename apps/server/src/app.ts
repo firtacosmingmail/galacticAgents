@@ -17,6 +17,10 @@ import { registerAgentRoutes, type AgentRoutesOptions } from './http/agent-route
 import { registerPanelRoutes } from './http/panel-routes.js';
 import { customAppName, manifestWithAppName, pageWithAppName } from './http/app-name.js';
 import { registerBackupRoutes } from './http/backup-routes.js';
+import {
+  registerHistoryClearRoutes,
+  type HistoryClearRoutesOptions,
+} from './http/history-clear-routes.js';
 import { registerDashboardRoutes, type DashboardRoutesOptions } from './http/dashboard-routes.js';
 import { registerJobRoutes } from './http/job-routes.js';
 import { registerDeliverableRoutes } from './http/deliverable-routes.js';
@@ -80,6 +84,8 @@ export interface AppOptions {
   storage?: StorageMonitor;
   /** Backups (P8-03): enables `GET`/`POST /api/backups` (the export needs only `log`). */
   backups?: BackupService;
+  /** "Clear history" (P8-34): enables `GET`/`POST /api/history/clear`. */
+  historyClear?: HistoryClearRoutesOptions;
   /**
    * The deliverables folders (P9-06): enables `GET /api/deliverables/usage`, and the copy of a
    * user's file from outside the project added by hand (decision 122).
@@ -284,6 +290,11 @@ export function buildApp(opts: AppOptions): App {
       log: opts.log,
       ...(opts.backups ? { backups: opts.backups } : {}),
     });
+  }
+
+  // Clearing finished work for good (P8-34).
+  if (opts.historyClear) {
+    registerHistoryClearRoutes(fastify, config, opts.historyClear);
   }
 
   // Jobs' run history (P10-07).

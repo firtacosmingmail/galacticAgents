@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import type { EventEnvelope, ServerMessage } from '@galactic/protocol';
-import { domain as fx } from '@galactic/protocol/fixtures';
+import { domain as fx, events as eventFixtures } from '@galactic/protocol/fixtures';
 import { openDatabase } from '../db/database.js';
 import { EventLog } from '../domain/event-log.js';
 import { connectWs, startTestApp, testConfig, TEST_TOKEN } from '../test/harness.js';
-import { CLOSE_PROTOCOL_VIOLATION } from './gateway.js';
+import { CLOSE_HISTORY_CLEARED, CLOSE_PROTOCOL_VIOLATION } from './gateway.js';
 
 let log: EventLog;
 let t: Awaited<ReturnType<typeof startTestApp>>;
@@ -115,6 +115,23 @@ describe('websocket stream', () => {
     const none = open(2, null);
     expect((await none.upTo(1))[0]).toMatchObject({ type: 'snapshot', seq: 5 });
     none.ws.close();
+  });
+
+  it('closes on history.cleared; the client reconnects into a snapshot of the new log (P8-34)', async () => {
+    for (let i = 1; i <= 3; i++) emit(i);
+    const oldLogId = log.logId;
+    const c = open(3, oldLogId);
+    await c.upTo(1); // caught_up
+    log.runCommand(({ emit }) => {
+      log.renewLogId();
+      emit(eventFixtures['history.cleared']);
+    });
+    expect(log.logId).not.toBe(oldLogId);
+    expect(await c.closed).toBe(CLOSE_HISTORY_CLEARED);
+    expect(c.messages.at(-1)).toMatchObject({ type: 'event', event: { type: 'history.cleared' } });
+    const again = open(4, oldLogId);
+    expect((await again.upTo(1))[0]).toMatchObject({ type: 'snapshot', logId: log.logId, seq: 4 });
+    again.ws.close();
   });
 
   it('never duplicates or skips an event committed around the hello', async () => {

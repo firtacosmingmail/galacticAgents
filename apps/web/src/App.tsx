@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { PROTOCOL_VERSION, type DemoClearResponse, taskLabel } from '@galactic/protocol';
 import { describeDemoClear } from './console/demo-clear.js';
-import { useAppStore } from './state/store.js';
+import { useAppStore, useWorld } from './state/store.js';
 import {
   confirmToken,
   discoverToken,
@@ -190,7 +190,7 @@ function TokenForm({ onSubmit }: { onSubmit: (token: string) => void }) {
 function StatusBar({ token, onForget }: { token: string; onForget: () => void }) {
   const status = useAppStore((s) => s.status);
   const detail = useAppStore((s) => s.statusDetail);
-  const seq = useAppStore((s) => s.world.seq);
+  const seq = useAppStore((s) => s.seq);
   const lastError = useAppStore((s) => s.lastError);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | undefined>();
@@ -274,7 +274,7 @@ function StatusBar({ token, onForget }: { token: string; onForget: () => void })
 }
 
 function World() {
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('agents', 'bodies', 'projects', 'proposals', 'questions', 'tasks');
   const entries: [string, number][] = [
     ['bodies', Object.keys(world.bodies).length],
     ['projects', Object.keys(world.projects).length],

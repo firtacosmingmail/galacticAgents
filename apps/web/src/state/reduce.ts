@@ -7,6 +7,7 @@ export {
   applyEvent,
   applySnapshot,
   emptyWorld,
+  foldEvent,
   summaryOf,
   type WorldState,
 } from '@galactic/protocol';

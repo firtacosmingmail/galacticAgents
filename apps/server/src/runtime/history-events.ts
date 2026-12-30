@@ -397,5 +397,7 @@ export function touches(event: Event, m: Members): boolean {
     case 'panel.updated':
     case 'job.values_cleared':
       return false; // panels and jobs are not tracked as members yet (P15-01)
+    case 'history.cleared':
+      return false; // about the whole log, not one project (P8-34)
   }
 }

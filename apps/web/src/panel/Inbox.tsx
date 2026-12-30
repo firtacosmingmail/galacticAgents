@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import type { Id } from '@galactic/protocol';
-import { useAppStore } from '../state/store.js';
+import { useWorld } from '../state/store.js';
 import {
   AnsweredQuestionCard,
   ProposalCard,
@@ -35,7 +35,7 @@ export function Inbox({
   /** Off in the phone's full view (P8-18), whose own header names it. */
   withHead?: boolean;
 } = {}) {
-  const world = useAppStore((s) => s.world);
+  const world = useWorld('proposals', 'questions');
   const [refusals, setRefusals] = useState<Refusal[]>([]);
   const model = inboxModel(world);
   const onStale = (questionId: Id, message: string) =>

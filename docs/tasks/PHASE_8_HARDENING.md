@@ -1,7 +1,7 @@
 # Phase 8 — Hardening, cost and polish (ongoing)
 
-**Current task:** — (every task done; the phase stays open as the ongoing backlog) · **Task status:** P8-28, P8-29, P8-30 done
-**Phase status:** in progress (30/30 done) — on branch `phase-8`, cut from `phase-7`; merged into `main` on 2026-10-07; open as the ongoing backlog — P8-18 to P8-21 merged into `main` on 2026-10-18, P8-22 on branch `p8-22-count-sets-once`
+**Current task:** P8-35 (next in the backlog) · **Task status:** P8-31–P8-34 done (branch `p8-31-perf-clear-history`, awaiting merge); P8-35, P8-36 todo
+**Phase status:** in progress (34/36 done) — on branch `phase-8`, cut from `phase-7`; merged into `main` on 2026-10-07; open as the ongoing backlog — P8-18 to P8-21 merged into `main` on 2026-10-18, P8-22 on branch `p8-22-count-sets-once`
 
 > Keep the two lines above current. The ticket flow is described in `/CLAUDE.md` and `docs/tasks/README.md`.
 
@@ -203,6 +203,42 @@ All tasks are independent of each other; suggested priority order: P8-04 → P8-
 - Cosmin's request: "I want to be able to change the name of the application from the phone". Design §3; SPEC decision 167 (amends 153).
 - **Acceptance:** server test: `PATCH /api/settings` with `appName` from a remote client is saved and applied; other settings keep their remote rules; the settings section's text no longer says "Changed only on this Mac".
 - **Done:** `apps/server/src/config/settings.ts` (`appName` in `REMOTE_WRITABLE`); `settings.test.ts`; the App name section's text; SPEC decision 167 (153 amended); `docs/REMOTE_ACCESS.md`.
+
+### P8-31 — Events that change nothing keep the world; narrow store subscriptions (added 2026-12-18)
+- **Status:** done (2026-12-18) · **Depends on:** — · **Parallel with:** P8-33, P8-34
+- Cosmin: "For some time now the application runs very slowly." Measured 2026-12-18 (headless Chrome against the live server, list mode): every live event blocks the page 50–120 ms; 87 messages in 60 s cost 4.4 s of React rendering. Cause: `applyEvent` returns a new `world` for every event (`{ ...state, seq }`), even the ones that change no table (`agent.tool_call`, `agent.idle`, `message.sent`, `message.delivered`, … — the majority of the stream), and 69 components subscribe to the whole `s.world`, so the whole panel re-renders on every event.
+- The client store keeps the `world` object (and every slice of it) unchanged by an event that changes no domain state; the last applied `seq` stays available to whatever needs it (resume `lastEventId`, replay, the console), so resume stays correct. Components that re-render for every world change but only need part of it (the chat `Line`/`Bubble`, `App`, `Navigation`, the top bar, the inbox, status views) subscribe to the slices or derived values they use (zustand selectors with `useShallow` or memoised derivations).
+- **Acceptance:** protocol/web tests: folding `agent.tool_call`, `agent.idle`, `message.sent`, `message.delivered` leaves `world` (and `world.agents`, `world.tasks`, `world.questions`) referentially equal while the store's seq advances; resume after such events still sends the right `lastEventId`; the conformance test still passes; a render-count test shows a chat line does not re-render on an unrelated event.
+
+### P8-32 — Chat lines and their Markdown render once (added 2026-12-18)
+- **Status:** done (2026-12-18) · **Depends on:** — · **Parallel with:** P8-33, P8-34 (done together with P8-31: same files)
+- Measured 2026-12-18: re-parsing every agent line's Markdown (react-markdown, P8-28) on every render was the largest single cost (1.9 s in 60 s); `toLocaleTimeString` per line per render another 0.3 s.
+- Chat lines (`Line`, `Bubble`, report lines, transcript text chunks) are memoised and re-render only when their own entry changes; `ChatMarkdownView` is memoised on its text; times use one shared `Intl.DateTimeFormat`.
+- **Acceptance:** web tests: a new message re-renders only the new line, not the older ones (render counter); the Markdown of an unchanged line is not parsed again; P8-28's tests still pass.
+
+### P8-33 — Agents indexed by task and project (added 2026-12-18)
+- **Status:** done (2026-12-18) · **Depends on:** — · **Parallel with:** P8-31, P8-32, P8-34
+- Measured 2026-12-18: `agentsFor` (`console/hierarchy/shared.tsx`) filters and sorts every agent; `nav-model.ts` and `status-model.ts` call it once per project and task row, about 200 000 checks per render with 479 agents and 438 tasks.
+- One index of agents by task and by project (each list sorted as `agentsFor` sorts it), built once per `world.agents` object (a `WeakMap` cache); `agentsFor` reads it; its results unchanged.
+- **Acceptance:** tests: `agentsFor` returns the same lists as before for projects and tasks; the index is rebuilt only when `world.agents` changes (same object → same index); nav and status model tests pass.
+
+### P8-34 — Clear history from Settings (added 2026-12-18)
+- **Status:** done (2026-12-18) · **Depends on:** — · **Parallel with:** P8-31, P8-32, P8-33
+- Cosmin: "I want the possibility, from the settings menu, to clear the history. A button that, when pressed, removes all the agents, tasks and questions that do not have a running project." SPEC decision 168.
+- **What is removed:** every project in `completed` or `archived` with everything under it (its sub-projects, tasks, agents, questions, proposals, deliverables, spend, transcripts, chat messages, areas, jobs, panels) and the project row itself, its bodies freed; every standalone task in `completed`, `archived`, `failed` or `cancelled` with its Stewards, questions and deliverables; decided proposals that belong to nothing kept; the events of all of these. **Kept:** every other project and its whole history, live standalone tasks, the Harmonizer and its chat, settings and policy. Nothing on disk outside the database is touched (workspaces, worktrees, deliverable files).
+- **How:** one server command (`POST /api/history/clear`, Mac only like the other destructive settings): refuses while any agent to be removed has a live process; takes a backup (`backups/…-pre-clear.sqlite`) first; deletes rows and events in one transaction; checks the remaining log rebuilds the remaining tables (the map import's replay check) before committing, and refuses (rolls back) otherwise; gives the log a new identity so every client takes a fresh snapshot; frees the pages (incremental vacuum, as P8-02). Settings gets a "Clear history" section: what will be removed (counts from a dry run, `GET /api/history/clear`), a confirmation, the result.
+- **Review:** `notes/P8-31-batch-review.md` (four findings, fixed: the POST carries the confirmed selection; a fold failure or a new orphan refuses).
+- **Acceptance:** server tests: a database with a running project, an archived project, a completed and an in-progress standalone task — after the clear only the running work, the in-progress task and the Harmonizer remain, with their events; the replay check passes; a backup exists; the log id changed; a live process blocks the clear; a remote client is refused. Web test: the section shows the counts, asks for confirmation, calls the endpoint. Docs: SPEC decision 168, TECHNOLOGY §6 note, `docs/BACKUP_RESTORE.md`.
+
+### P8-35 — The leftover dev server test finds no port (added 2026-12-18)
+- **Status:** todo · **Depends on:** — · **Parallel with:** all
+- `apps/server/src/brains/waykeeper/processes.test.ts` › "lists the leftover dev server, stops it, merges and closes" fails on `main` as of 2026-12-18 (`ports: []` where the dev server's listening port is expected). Found during the P8-31 batch gates; see `notes/P8-31-batch-review.md`.
+- **Acceptance:** the test passes reliably (10 runs in a row) on a quiet machine and under `pnpm -r test`, with the cause stated in the commit.
+
+### P8-36 — A grant conflict's resolution is written without an event (added 2026-12-18)
+- **Status:** todo · **Depends on:** — · **Parallel with:** all
+- The clear-history replay check found two questions whose `meta.grantConflictResolved` exists in the table but in no event, so a rebuild from the log differs (P8-34, run on a copy of the real database). Some path (decision 166, `resolve_grant_conflict`) writes the row without its event.
+- **Acceptance:** that write goes through an event the fold applies; a test rebuilds the table from the log after a resolved conflict and finds no difference.
 
 ## Exit criteria
 

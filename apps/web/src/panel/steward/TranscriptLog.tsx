@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { memo, useLayoutEffect, useRef } from 'react';
 import type { TranscriptChunk } from '@galactic/protocol';
 import type { TranscriptView } from '../../state/transcript-view.js';
 import { compactionNote } from '../compaction.js';
@@ -91,7 +91,8 @@ export function TranscriptLog({
   );
 }
 
-function Chunk({ chunk: c }: { chunk: TranscriptChunk }) {
+/** One chunk, memoised (P8-32): a new chunk renders itself only, never the ones before it. */
+const Chunk = memo(function Chunk({ chunk: c }: { chunk: TranscriptChunk }) {
   switch (c.kind) {
     case 'thinking':
       return (
@@ -116,4 +117,4 @@ function Chunk({ chunk: c }: { chunk: TranscriptChunk }) {
         </div>
       );
   }
-}
+});

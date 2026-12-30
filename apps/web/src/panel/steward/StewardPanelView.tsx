@@ -143,7 +143,7 @@ export function StewardPanelView({ agentId }: { agentId: Id }) {
 }
 
 /** The Steward's open questions, oldest first. */
-export function openQuestionsOf(world: WorldState, agentId: Id): Question[] {
+export function openQuestionsOf(world: Pick<WorldState, 'questions'>, agentId: Id): Question[] {
   return Object.values(world.questions)
     .filter((q) => q.originAgentId === agentId && q.status === 'open')
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));

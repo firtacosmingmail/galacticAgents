@@ -126,7 +126,7 @@ describe('answering offline (P7-05)', () => {
     expect(answer).not.toHaveBeenCalled();
     let seqAtSend: number | undefined;
     answer.mockImplementation(async () => {
-      seqAtSend = useAppStore.getState().world.seq;
+      seqAtSend = useAppStore.getState().seq;
       return { ok: true as const };
     });
     event({ type: 'agent.progress', agentId: 'a-steward-1', summary: 'still waiting' });

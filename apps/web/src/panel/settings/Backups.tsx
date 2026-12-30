@@ -71,6 +71,7 @@ const KIND_LABELS: Record<string, string> = {
   auto: 'daily',
   manual: 'manual',
   'pre-import': 'before an import',
+  'pre-clear': 'before clearing history',
 };
 
 /** Hands a Blob to the browser as a download. */

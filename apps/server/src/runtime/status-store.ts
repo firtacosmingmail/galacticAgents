@@ -281,6 +281,22 @@ export class StatusStore {
     return dropped;
   }
 
+  /**
+   * Drops the records of agents that no longer exist (P8-34: "Clear history" deleted them), and
+   * tells the listeners they are gone. Returns the ids it held.
+   */
+  forget(agentIds: Iterable<Id>): Id[] {
+    const dropped: Id[] = [];
+    for (const id of agentIds) {
+      if (!this.entries.delete(id)) continue;
+      this.dirty.delete(id);
+      this.removed.add(id);
+      dropped.push(id);
+    }
+    if (dropped.length > 0) this.scheduleFlush();
+    return dropped;
+  }
+
   /** Sends pending diffs now. */
   flush(): void {
     if (this.flushTimer) {

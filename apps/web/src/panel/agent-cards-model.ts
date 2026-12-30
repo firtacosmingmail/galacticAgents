@@ -11,6 +11,7 @@ import {
   taskShortName,
 } from '@galactic/protocol';
 import type { WorldState } from '../state/reduce.js';
+import { agentsFor } from '../console/hierarchy/shared.js';
 
 /**
  * The managed-agents cards of the side panel (P25-04, SPEC §4.2): which agents a supervisor
@@ -85,13 +86,10 @@ function managedWork(world: WorldState, supervisor: Agent): CardWork[] {
 }
 
 function agentsOfWork(world: WorldState, work: CardWork): Agent[] {
-  return Object.values(world.agents)
-    .filter((a) =>
-      work.kind === 'task'
-        ? a.role === 'steward' && a.taskId === work.item.id
-        : a.role === 'waykeeper' && a.projectId === work.item.id,
-    )
-    .sort(byAge);
+  return agentsFor(
+    world,
+    work.kind === 'task' ? { taskId: work.item.id } : { projectId: work.item.id },
+  );
 }
 
 /** A work-only card's title: its Steward-to-be ("Vega · <short name>", P15-11), "Project · <name>". */
